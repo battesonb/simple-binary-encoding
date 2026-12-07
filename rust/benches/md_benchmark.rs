@@ -85,31 +85,29 @@ pub fn md_decode_benchmark(c: &mut Criterion) {
     });
 }
 
-fn decode_md(state: &State) -> SbeResult<usize> {
+fn decode_md(state: &State) -> SbeDecodeResult<usize> {
     let mut market_data = MarketDataIncrementalRefreshTradesDecoder::default();
 
     let buf = ReadBuf::new(state.buffer.as_slice());
-    let header = MessageHeaderDecoder::default().wrap(buf, 0);
-    market_data = market_data.header(header, 0);
+    let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
+    market_data = market_data.header(header, 0)?;
 
     market_data.transact_time();
     market_data.event_time_delta();
     market_data.match_event_indicator();
 
-    let mut md_inc_grp = market_data.md_inc_grp_decoder();
+    let mut md_inc_grp = market_data.md_inc_grp_decoder()?;
     let md_inc_grp_count = md_inc_grp.count();
     let mut count = 0;
 
-    while let Ok(Some(_)) = md_inc_grp.advance() {
+    while let Some(_) = md_inc_grp.advance()? {
         count += 1;
         md_inc_grp.trade_id();
         md_inc_grp.security_id();
-        let mut md_entry_px = md_inc_grp.md_entry_px_decoder();
+        let md_entry_px = md_inc_grp.md_entry_px_decoder();
         md_entry_px.mantissa();
-        md_inc_grp = md_entry_px.parent()?;
-        let mut md_entry_size = md_inc_grp.md_entry_size_decoder();
+        let md_entry_size = md_inc_grp.md_entry_size_decoder();
         md_entry_size.mantissa();
-        md_inc_grp = md_entry_size.parent()?;
         md_inc_grp.number_of_orders();
         md_inc_grp.md_update_action();
         md_inc_grp.rpt_seq();
@@ -117,7 +115,7 @@ fn decode_md(state: &State) -> SbeResult<usize> {
         md_inc_grp.md_entry_type();
     }
     assert_eq!(md_inc_grp_count, count);
-    market_data = md_inc_grp.parent()?;
+    drop(md_inc_grp);
 
     Ok(market_data.encoded_length())
 }

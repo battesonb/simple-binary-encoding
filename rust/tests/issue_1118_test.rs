@@ -39,7 +39,7 @@ fn debug_uses_the_unescaped_choice_names() {
 }
 
 #[test]
-fn round_trips_a_keyword_named_choice() {
+fn round_trips_a_keyword_named_choice() -> Result<(), Box<dyn std::error::Error>> {
     let mut buffer = vec![0u8; 256];
 
     {
@@ -52,13 +52,14 @@ fn round_trips_a_keyword_named_choice() {
         encoder.flags(flags);
     }
 
-    let decoder = Issue1118Decoder::default().wrap(
+    let decoder = Issue1118Decoder::default().try_wrap(
         ReadBuf::new(&buffer),
         message_header_codec::ENCODED_LENGTH,
         issue_1118_codec::SBE_BLOCK_LENGTH,
         0,
-    );
+    )?;
     let flags = decoder.flags();
     assert!(flags.get_match());
     assert!(!flags.get_type());
+    Ok(())
 }

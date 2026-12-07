@@ -10,8 +10,10 @@ use baseline_bigendian::{
     Encoder, ReadBuf, SbeResult, WriteBuf,
 };
 
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
 #[test]
-fn big_endian_baseline_example() -> SbeResult<()> {
+fn big_endian_baseline_example() -> TestResult {
     // The byte array is from the java example made by running
     // with -Dsbe.encoding.filename and then decoded using od -tu1
     let big_endian_bytes: Vec<u8> = vec![
@@ -35,13 +37,13 @@ fn big_endian_baseline_example() -> SbeResult<()> {
     Ok(())
 }
 
-fn decode_car_and_assert_expected_content(buffer: &[u8]) -> SbeResult<()> {
+fn decode_car_and_assert_expected_content(buffer: &[u8]) -> TestResult {
     let mut car = CarDecoder::default();
 
     let buf = ReadBuf::new(buffer);
-    let header = MessageHeaderDecoder::default().wrap(buf, 0);
+    let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
     assert_eq!(SBE_TEMPLATE_ID, header.template_id());
-    car = car.header(header, 0);
+    car = car.header(header, 0)?;
 
     // Car...
     assert_eq!(1234, car.serial_number());
@@ -70,18 +72,17 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> SbeResult<()> {
     assert_eq!(35, engine.efficiency());
     assert_eq!(BooleanType::T, engine.booster_enabled());
 
-    let mut booster = engine.booster_decoder();
+    let booster = engine.booster_decoder();
     assert_eq!(BoostType::NITROUS, booster.boost_type());
     assert_eq!(200, booster.horse_power());
 
-    car = booster.parent()?.parent()?;
-    let mut fuel_figures = car.fuel_figures_decoder();
+    let mut fuel_figures = car.fuel_figures_decoder()?;
     assert_eq!(3, fuel_figures.count());
 
     assert_eq!(Some(0), fuel_figures.advance()?);
     assert_eq!(30, fuel_figures.speed());
     assert_eq!(35.9, fuel_figures.mpg());
-    let coord = fuel_figures.usage_description_decoder();
+    let coord = fuel_figures.usage_description_decoder()?;
     assert_eq!(
         "Urban Cycle",
         String::from_utf8_lossy(fuel_figures.usage_description_slice(coord))
@@ -90,7 +91,7 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> SbeResult<()> {
     assert_eq!(Some(1), fuel_figures.advance()?);
     assert_eq!(55, fuel_figures.speed());
     assert_eq!(49.0, fuel_figures.mpg());
-    let coord = fuel_figures.usage_description_decoder();
+    let coord = fuel_figures.usage_description_decoder()?;
     assert_eq!(
         "Combined Cycle",
         String::from_utf8_lossy(fuel_figures.usage_description_slice(coord))
@@ -99,21 +100,21 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> SbeResult<()> {
     assert_eq!(Some(2), fuel_figures.advance()?);
     assert_eq!(75, fuel_figures.speed());
     assert_eq!(40.0, fuel_figures.mpg());
-    let coord = fuel_figures.usage_description_decoder();
+    let coord = fuel_figures.usage_description_decoder()?;
     assert_eq!(
         "Highway Cycle",
         String::from_utf8_lossy(fuel_figures.usage_description_slice(coord))
     );
     assert_eq!(Ok(None), fuel_figures.advance());
+    drop(fuel_figures);
 
-    car = fuel_figures.parent()?;
-    let mut performance_figures = car.performance_figures_decoder();
+    let mut performance_figures = car.performance_figures_decoder()?;
     assert_eq!(2, performance_figures.count());
 
     // 95 octane
     assert_eq!(Some(0), performance_figures.advance()?);
     assert_eq!(95, performance_figures.octane_rating());
-    let mut acceleration = performance_figures.acceleration_decoder();
+    let mut acceleration = performance_figures.acceleration_decoder()?;
     assert_eq!(3, acceleration.count());
     assert_eq!(Some(0), acceleration.advance()?);
     assert_eq!(30, acceleration.mph());
@@ -125,12 +126,12 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> SbeResult<()> {
     assert_eq!(100, acceleration.mph());
     assert_eq!(12.2, acceleration.seconds());
     assert_eq!(Ok(None), acceleration.advance());
+    drop(acceleration);
 
     // 99 octane
-    performance_figures = acceleration.parent()?;
     assert_eq!(Some(1), performance_figures.advance()?);
     assert_eq!(99, performance_figures.octane_rating());
-    acceleration = performance_figures.acceleration_decoder();
+    let mut acceleration = performance_figures.acceleration_decoder()?;
     assert_eq!(3, acceleration.count());
     assert_eq!(Some(0), acceleration.advance()?);
     assert_eq!(30, acceleration.mph());
@@ -142,20 +143,19 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> SbeResult<()> {
     assert_eq!(100, acceleration.mph());
     assert_eq!(11.8, acceleration.seconds());
     assert_eq!(Ok(None), acceleration.advance());
+    drop(acceleration);
+    drop(performance_figures);
 
-    performance_figures = acceleration.parent()?;
-    car = performance_figures.parent()?;
-
-    let coord = car.manufacturer_decoder();
+    let coord = car.manufacturer_decoder()?;
     assert_eq!(
         "Honda",
         String::from_utf8_lossy(car.manufacturer_slice(coord))
     );
 
-    let coord = car.model_decoder();
+    let coord = car.model_decoder()?;
     assert_eq!("Civic VTi", String::from_utf8_lossy(car.model_slice(coord)));
 
-    let coord = car.activation_code_decoder();
+    let coord = car.activation_code_decoder()?;
     assert_eq!(b"abcdef", car.activation_code_slice(coord));
 
     Ok(())

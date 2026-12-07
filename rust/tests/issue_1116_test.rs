@@ -21,7 +21,7 @@ fn enum_null_value_comes_from_the_schema() {
 /// A peer decoding this message in another language reads the schema's null value off the wire, so
 /// that is the byte the Rust encoder has to write.
 #[test]
-fn encodes_and_decodes_the_schema_null_value() {
+fn encodes_and_decodes_the_schema_null_value() -> Result<(), Box<dyn std::error::Error>> {
     let mut buffer = vec![0u8; 256];
 
     {
@@ -34,11 +34,12 @@ fn encodes_and_decodes_the_schema_null_value() {
 
     assert_eq!(buffer[message_header_codec::ENCODED_LENGTH], 254);
 
-    let decoder = Issue1116Decoder::default().wrap(
+    let decoder = Issue1116Decoder::default().try_wrap(
         ReadBuf::new(&buffer),
         message_header_codec::ENCODED_LENGTH,
         issue_1116_codec::SBE_BLOCK_LENGTH,
         0,
-    );
+    )?;
     assert_eq!(decoder.foo_bar(), FooBar::NullVal);
+    Ok(())
 }

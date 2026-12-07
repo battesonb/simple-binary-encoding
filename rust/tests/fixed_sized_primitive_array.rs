@@ -4,6 +4,8 @@ use fixed_sized_primitive_array::{
     ReadBuf, WriteBuf,
 };
 
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
 fn create_encoder(buffer: &mut [u8]) -> DemoEncoder<'_> {
     let encoder = DemoEncoder::default().wrap(WriteBuf::new(buffer), ENCODED_LENGTH);
     let mut header = encoder.header(0);
@@ -11,7 +13,7 @@ fn create_encoder(buffer: &mut [u8]) -> DemoEncoder<'_> {
 }
 
 #[test]
-fn test_encode_then_decode_u8_slice() {
+fn test_encode_then_decode_u8_slice() -> TestResult {
     let uninit = 1u8;
 
     let test_data = [
@@ -81,9 +83,9 @@ fn test_encode_then_decode_u8_slice() {
 
                 // decode...
                 let buf = ReadBuf::new(buffer.as_slice());
-                let header = MessageHeaderDecoder::default().wrap(buf, 0);
+                let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
 
-                let decoder = DemoDecoder::default().header(header, 0);
+                let decoder = DemoDecoder::default().header(header, 0)?;
                 let decoded = decode_func(&decoder);
                 for each_idx in 0..effective_len {
                     assert_eq!(
@@ -153,10 +155,11 @@ fn test_encode_then_decode_u8_slice() {
         DemoEncoder::fixed_16_utf_8u_8_end,
         DemoDecoder::fixed_16_utf_8u_8_end
     );
+    Ok(())
 }
 
 #[test]
-fn test_encode_then_decode_non_u8_signed_primitive_slice() {
+fn test_encode_then_decode_non_u8_signed_primitive_slice() -> TestResult {
     let uninit = 1u8;
 
     // <field name="fixed16i8" id="21" type="Fixed16i8"/>
@@ -302,9 +305,9 @@ fn test_encode_then_decode_non_u8_signed_primitive_slice() {
 
                 // decode...
                 let buf = ReadBuf::new(buffer.as_slice());
-                let header = MessageHeaderDecoder::default().wrap(buf, 0);
+                let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
 
-                let decoder = DemoDecoder::default().header(header, 0);
+                let decoder = DemoDecoder::default().header(header, 0)?;
                 let decoded = decode_func(&decoder);
                 for each_idx in 0..effective_len {
                     assert_eq!(
@@ -364,10 +367,11 @@ fn test_encode_then_decode_non_u8_signed_primitive_slice() {
         i64,
         i64::from_le_bytes([uninit, uninit, uninit, uninit, uninit, uninit, uninit, uninit])
     );
+    Ok(())
 }
 
 #[test]
-fn test_encode_then_decode_non_u8_unsigned_primitive_slice() {
+fn test_encode_then_decode_non_u8_unsigned_primitive_slice() -> TestResult {
     let uninit = 1u8;
 
     // <field name="fixed16u16" id="32" type="Fixed16u16"/>
@@ -511,9 +515,9 @@ fn test_encode_then_decode_non_u8_unsigned_primitive_slice() {
 
                 // decode...
                 let buf = ReadBuf::new(buffer.as_slice());
-                let header = MessageHeaderDecoder::default().wrap(buf, 0);
+                let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
 
-                let decoder = DemoDecoder::default().header(header, 0);
+                let decoder = DemoDecoder::default().header(header, 0)?;
                 let decoded = decode_func(&decoder);
                 for each_idx in 0..effective_len {
                     assert_eq!(
@@ -566,10 +570,11 @@ fn test_encode_then_decode_non_u8_unsigned_primitive_slice() {
         u64,
         u64::from_le_bytes([uninit, uninit, uninit, uninit, uninit, uninit, uninit, uninit])
     );
+    Ok(())
 }
 
 #[test]
-fn test_encode_then_decode_u8_slice_padded() {
+fn test_encode_then_decode_u8_slice_padded() -> TestResult {
     let uninit = 1u8;
 
     let test_data = [
@@ -639,9 +644,9 @@ fn test_encode_then_decode_u8_slice_padded() {
 
                 // decode...
                 let buf = ReadBuf::new(buffer.as_slice());
-                let header = MessageHeaderDecoder::default().wrap(buf, 0);
+                let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
 
-                let decoder = DemoDecoder::default().header(header, 0);
+                let decoder = DemoDecoder::default().header(header, 0)?;
                 let decoded = decode_func(&decoder);
                 for each_idx in 0..effective_len {
                     assert_eq!(
@@ -711,10 +716,11 @@ fn test_encode_then_decode_u8_slice_padded() {
         DemoEncoder::fixed_16_utf_8u_8_end,
         DemoDecoder::fixed_16_utf_8u_8_end,
     );
+    Ok(())
 }
 
 #[test]
-fn test_encode_then_decode_non_u8_signed_primitive_slice_padded() {
+fn test_encode_then_decode_non_u8_signed_primitive_slice_padded() -> TestResult {
     let uninit = 1u8;
 
     // <field name="fixed16i8" id="21" type="Fixed16i8"/>
@@ -857,9 +863,9 @@ fn test_encode_then_decode_non_u8_signed_primitive_slice_padded() {
 
                 // decode...
                 let buf = ReadBuf::new(buffer.as_slice());
-                let header = MessageHeaderDecoder::default().wrap(buf, 0);
+                let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
 
-                let decoder = DemoDecoder::default().header(header, 0);
+                let decoder = DemoDecoder::default().header(header, 0)?;
                 let decoded = decode_func(&decoder);
                 for each_idx in 0..effective_len {
                     assert_eq!(
@@ -915,10 +921,11 @@ fn test_encode_then_decode_non_u8_signed_primitive_slice_padded() {
         DemoDecoder::fixed_16_i64_end,
         i64,
     );
+    Ok(())
 }
 
 #[test]
-fn test_encode_then_decode_non_u8_unsigned_primitive_slice_padded() {
+fn test_encode_then_decode_non_u8_unsigned_primitive_slice_padded() -> TestResult {
     let uninit = 1u8;
 
     // <field name="fixed16u16" id="32" type="Fixed16u16"/>
@@ -1060,9 +1067,9 @@ fn test_encode_then_decode_non_u8_unsigned_primitive_slice_padded() {
 
                 // decode...
                 let buf = ReadBuf::new(buffer.as_slice());
-                let header = MessageHeaderDecoder::default().wrap(buf, 0);
+                let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
 
-                let decoder = DemoDecoder::default().header(header, 0);
+                let decoder = DemoDecoder::default().header(header, 0)?;
                 let decoded = decode_func(&decoder);
                 for each_idx in 0..effective_len {
                     assert_eq!(
@@ -1111,4 +1118,5 @@ fn test_encode_then_decode_non_u8_unsigned_primitive_slice_padded() {
         DemoDecoder::fixed_16_u64_end,
         u64
     );
+    Ok(())
 }

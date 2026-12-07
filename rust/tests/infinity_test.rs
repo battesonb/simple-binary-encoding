@@ -24,7 +24,8 @@ fn should_render_width_and_sign_correct_constants() {
 }
 
 #[test]
-fn should_encode_and_decode_width_and_sign_correct_optional_null_values() {
+fn should_encode_and_decode_width_and_sign_correct_optional_null_values(
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut buffer = vec![0u8; infinity_values_codec::SBE_BLOCK_LENGTH as usize];
     {
         let mut encoder =
@@ -36,14 +37,15 @@ fn should_encode_and_decode_width_and_sign_correct_optional_null_values() {
             .double_negative_null_opt(None);
     }
 
-    let decoder = InfinityValuesDecoder::default().wrap(
+    let decoder = InfinityValuesDecoder::default().try_wrap(
         ReadBuf::new(&buffer),
         0,
         infinity_values_codec::SBE_BLOCK_LENGTH,
         0,
-    );
+    )?;
     assert!(decoder.float_positive_null().is_none());
     assert!(decoder.float_negative_null().is_none());
     assert!(decoder.double_positive_null().is_none());
     assert!(decoder.double_negative_null().is_none());
+    Ok(())
 }

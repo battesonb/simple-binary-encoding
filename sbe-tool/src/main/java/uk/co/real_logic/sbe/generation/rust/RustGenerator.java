@@ -35,6 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 
 import static java.lang.String.format;
 import static uk.co.real_logic.sbe.generation.rust.RustUtil.*;
@@ -234,6 +235,60 @@ public class RustGenerator implements CodeGenerator
         }
 
         return "offset";
+    }
+
+    static void generateDecoderBlockLengthCheck(
+        final Appendable out,
+        final List<Token> fields,
+        final int currentBlockLength,
+        final String actingVersionExpression,
+        final String actingBlockLengthExpression,
+        final int level) throws IOException
+    {
+        final TreeMap<Integer, Integer> blockLengthByVersion = new TreeMap<>();
+        Generators.forEachField(
+            fields,
+            (fieldToken, typeToken) ->
+            {
+                final int encodedLength = typeToken.encodedLength();
+                if (encodedLength > 0 && !fieldToken.isConstantEncoding())
+                {
+                    final int offset = typeToken.signal() == Signal.BEGIN_COMPOSITE ?
+                        fieldToken.offset() : typeToken.offset();
+                    blockLengthByVersion.merge(fieldToken.version(), offset + encodedLength, Math::max);
+                }
+            });
+
+        int requiredBlockLength = blockLengthByVersion.getOrDefault(0, 0);
+        final StringBuilder expression = new StringBuilder();
+        for (final Integer version : blockLengthByVersion.keySet())
+        {
+            if (version > 0)
+            {
+                expression.append("if ")
+                    .append(actingVersionExpression)
+                    .append(" < ")
+                    .append(version)
+                    .append(" { ")
+                    .append(requiredBlockLength)
+                    .append(" } else ");
+                requiredBlockLength = Math.max(requiredBlockLength, blockLengthByVersion.get(version));
+            }
+        }
+        final int latestBlockLength = Math.max(currentBlockLength, requiredBlockLength);
+        if (expression.length() > 0)
+        {
+            expression.append("{ ").append(latestBlockLength).append(" }");
+        }
+        else
+        {
+            expression.append(latestBlockLength);
+        }
+
+        indent(out, level, "let required_block_length = %s;\n", expression);
+        indent(out, level, "if (%s as usize) < required_block_length {\n", actingBlockLengthExpression);
+        indent(out, level + 1, "return Err(SbeDecodeError::InvalidBlockLength);\n");
+        indent(out, level, "}\n");
     }
 
     static NullifyTargets getNullifyTargets(final List<Token> tokens)
@@ -914,26 +969,25 @@ public class RustGenerator implements CodeGenerator
         indent(sb, level, "#[inline]\n");
         if (fieldToken.version() > 0)
         {
-            indent(sb, level, "pub fn %s(self) -> Either<Self, %2$s<Self>> {\n",
+            indent(sb, level, "pub fn %s(&self) -> Option<%2$s<'_, Self>> {\n",
                 decoderName,
                 decoderTypeName);
 
             indent(sb, level + 1, "if self.acting_version() < %d {\n", fieldToken.version());
-            indent(sb, level + 2, "return Either::Left(self);\n");
+            indent(sb, level + 2, "return None;\n");
             indent(sb, level + 1, "}\n\n");
 
             indent(sb, level + 1, "let offset = self.%s;\n", getBufOffset(fieldToken));
-            indent(sb, level + 1, "Either::Right(%s::default().wrap(self, offset))\n",
-                decoderTypeName);
+            indent(sb, level + 1, "Some(%s::wrap(self, offset))\n", decoderTypeName);
         }
         else
         {
-            indent(sb, level, "pub fn %s(self) -> %s<Self> {\n",
+            indent(sb, level, "pub fn %s(&self) -> %s<'_, Self> {\n",
                 decoderName,
                 decoderTypeName);
 
             indent(sb, level + 1, "let offset = self.%s;\n", getBufOffset(fieldToken));
-            indent(sb, level + 1, "%s::default().wrap(self, offset)\n", decoderTypeName);
+            indent(sb, level + 1, "%s::wrap(self, offset)\n", decoderTypeName);
         }
         indent(sb, level, "}\n\n");
     }
@@ -1296,21 +1350,22 @@ public class RustGenerator implements CodeGenerator
             indent(sb, level, "#[inline]\n");
             if (groupToken.version() > 0)
             {
-                indent(sb, level, "pub fn %s(self) -> Option<%2$s<Self>> {\n",
+                indent(sb, level,
+                    "pub fn %s(&mut self) -> SbeDecodeResult<Option<%2$s<'a, '_, Self>>> {\n",
                     formatFunctionName(groupName), groupName);
 
                 indent(sb, level + 1, "if self.acting_version() < %d {\n", groupToken.version());
-                indent(sb, level + 2, "return None;\n");
+                indent(sb, level + 2, "return Ok(None);\n");
                 indent(sb, level + 1, "}\n\n");
 
-                indent(sb, level + 1, "Some(%s::default().wrap(self))\n", groupName);
+                indent(sb, level + 1, "%s::wrap(self).map(Some)\n", groupName);
             }
             else
             {
-                indent(sb, level, "pub fn %s(self) -> %2$s<Self> {\n",
+                indent(sb, level, "pub fn %s(&mut self) -> SbeDecodeResult<%2$s<'a, '_, Self>> {\n",
                     formatFunctionName(groupName), groupName);
 
-                indent(sb, level + 1, "%s::default().wrap(self)\n", groupName);
+                indent(sb, level + 1, "%s::wrap(self)\n", groupName);
             }
             indent(sb, level, "}\n\n");
 
@@ -1322,8 +1377,7 @@ public class RustGenerator implements CodeGenerator
     static void generateDecoderVarData(
         final StringBuilder sb,
         final List<Token> tokens,
-        final int level,
-        final boolean isSubGroup) throws IOException
+        final int level) throws IOException
     {
         for (int i = 0, size = tokens.size(); i < size; )
         {
@@ -1341,57 +1395,27 @@ public class RustGenerator implements CodeGenerator
 
             indent(sb, level, "/// VAR_DATA DECODER - character encoding: '%s'\n", characterEncoding);
             appendFieldDocDescription(sb, level, varDataToken.description());
-            indent(sb, level, "#[inline]\n");
-            indent(sb, level, "pub fn %s_decoder(&mut self) -> (usize, usize) {\n", propertyName);
-
-            if (isSubGroup)
-            {
-                if (varDataToken.version() > 0)
-                {
-                    indent(sb, level + 1, "if self.acting_version() < %d {\n",
-                        varDataToken.version());
-                    indent(sb, level + 2, "return (self.parent.as_ref().unwrap().get_limit(), 0);\n");
-                    indent(sb, level + 1, "}\n\n");
-                }
-
-                indent(sb, level + 1, "let offset = self.parent.as_ref().expect(\"parent missing\").get_limit();\n");
-                indent(sb, level + 1, "let data_length = self.get_buf().get_%s_at(offset) as usize;\n",
-                    rustTypeName(lengthType));
-                indent(sb, level + 1, "self.parent.as_mut().unwrap().set_limit(offset + %d + data_length);\n",
-                    lengthType.size());
-            }
-            else
-            {
-                if (varDataToken.version() > 0)
-                {
-                    indent(sb, level + 1, "if self.acting_version() < %d {\n",
-                        varDataToken.version());
-                    indent(sb, level + 2, "return (self.get_limit(), 0);\n");
-                    indent(sb, level + 1, "}\n\n");
-                }
-
-                indent(sb, level + 1, "let offset = self.get_limit();\n");
-                indent(sb, level + 1, "let data_length = self.get_buf().get_%s_at(offset) as usize;\n",
-                    rustTypeName(lengthType));
-                indent(sb, level + 1, "self.set_limit(offset + %d + data_length);\n", lengthType.size());
-            }
-            indent(sb, level + 1, "(offset + %d, data_length)\n", lengthType.size());
-            indent(sb, level, "}\n\n");
-
-            // function to return slice form given coord
-            indent(sb, level, "#[inline]\n");
-            indent(sb, level, "pub fn %s_slice(&'a self, coordinates: (usize, usize)) -> &'a [u8] {\n", propertyName);
+            indent(sb, level, "#[inline(always)]\n");
+            indent(sb, level, "pub fn %s_decoder(&mut self) -> SbeDecodeResult<VarDataRange<'a>> {\n", propertyName);
 
             if (varDataToken.version() > 0)
             {
-                indent(sb, level + 1, "if self.acting_version() < %d {\n",
-                    varDataToken.version());
-                indent(sb, level + 2, "return &[] as &[u8];\n");
+                indent(sb, level + 1, "if self.acting_version() < %d {\n", varDataToken.version());
+                indent(sb, level + 2, "return Ok(VarDataRange { data: &[] });\n");
                 indent(sb, level + 1, "}\n\n");
             }
 
-            indent(sb, level + 1, "debug_assert!(self.get_limit() >= coordinates.0 + coordinates.1);\n");
-            indent(sb, level + 1, "self.get_buf().get_slice_at(coordinates.0, coordinates.1)\n");
+            indent(sb, level + 1, "let length_buf = self.take(%d)?;\n", lengthType.size());
+            indent(sb, level + 1, "let data_length = length_buf.get_%s_at(0) as usize;\n",
+                rustTypeName(lengthType));
+            indent(sb, level + 1, "let data = self.take(data_length)?;\n");
+            indent(sb, level + 1, "Ok(VarDataRange { data: data.data })\n");
+            indent(sb, level, "}\n\n");
+
+            // function to return slice form given range
+            indent(sb, level, "#[inline]\n");
+            indent(sb, level, "pub fn %s_slice(&self, range: VarDataRange<'a>) -> &'a [u8] {\n", propertyName);
+            indent(sb, level + 1, "range.data\n");
             indent(sb, level, "}\n\n");
 
             i += varDataToken.componentTokenCount();
@@ -1561,12 +1585,12 @@ public class RustGenerator implements CodeGenerator
         indent(out, 1, "impl<%s> %s for %s {\n", BUF_LIFETIME, withBufLifetime("Decoder"), withBufLifetime(typeName));
         indent(out, 2, "#[inline]\n");
         indent(out, 2, "fn get_limit(&self) -> usize {\n");
-        indent(out, 3, "self.limit\n");
+        indent(out, 3, "self.cursor.limit\n");
         indent(out, 2, "}\n\n");
 
         indent(out, 2, "#[inline]\n");
-        indent(out, 2, "fn set_limit(&mut self, limit: usize) {\n");
-        indent(out, 3, "self.limit = limit;\n");
+        indent(out, 2, "fn take(&mut self, length: usize) -> SbeDecodeResult<ReadBuf<'a>> {\n");
+        indent(out, 3, "self.cursor.take(length)\n");
         indent(out, 2, "}\n");
         indent(out, 1, "}\n\n");
     }
@@ -1974,31 +1998,48 @@ public class RustGenerator implements CodeGenerator
         indent(out, 0, "pub mod decoder {\n");
         indent(out, 1, "use super::*;\n\n");
 
-        indent(out, 1, "#[derive(Debug, Default)]\n");
-        indent(out, 1, "pub struct %s<P> {\n", decoderName);
-        indent(out, 2, "parent: Option<P>,\n");
+        indent(out, 1, "#[derive(Debug)]\n");
+        indent(out, 1, "pub struct %s<'p, P> {\n", decoderName);
+        indent(out, 2, "parent: &'p P,\n");
         indent(out, 2, "offset: usize,\n");
         indent(out, 1, "}\n\n");
 
         // The version of the composite type is the greatest version of its fields.
         final int version = tokens.stream().mapToInt(Token::version).max().orElse(0);
+        final int encodedLength = tokens.get(0).encodedLength();
 
-        appendImplReaderForComposite(schemaVersionType, version, out, 1, decoderName);
+        if (version > 0)
+        {
+            indent(out, 1, "impl<'p, P> ActingVersion for %s<'p, P> where P: ActingVersion {\n", decoderName);
+            indent(out, 2, "#[inline]\n");
+            indent(out, 2, "fn acting_version(&self) -> %s {\n", schemaVersionType);
+            indent(out, 3, "self.parent.acting_version()\n");
+            indent(out, 2, "}\n");
+            indent(out, 1, "}\n\n");
+        }
 
-        // impl<'a, P> start
-        indent(out, 1, "impl<'a, P> %s<P> where P: Reader<'a> %s+ Default {\n",
-            decoderName, version > 0 ? "+ ActingVersion " : "");
-        indent(out, 2, "pub fn wrap(mut self, parent: P, offset: usize) -> Self {\n");
-        indent(out, 3, "self.parent = Some(parent);\n");
-        indent(out, 3, "self.offset = offset;\n");
-        indent(out, 3, "self\n");
-        indent(out, 2, "}\n\n");
-
-        // parent fn...
+        indent(out, 1, "impl<'a, 'p, P> Reader<'a> for %s<'p, P> where P: Reader<'a> {\n", decoderName);
         indent(out, 2, "#[inline]\n");
-        indent(out, 2, "pub fn parent(&mut self) -> SbeResult<P> {\n");
-        indent(out, 3, "self.parent.take().ok_or(SbeErr::ParentNotSet)\n");
+        indent(out, 2, "fn get_buf(&self) -> &ReadBuf<'a> {\n");
+        indent(out, 3, "self.parent.get_buf()\n");
+        indent(out, 2, "}\n");
+        indent(out, 1, "}\n\n");
+
+        // impl<'a, 'p, P> start
+        indent(out, 1, "impl<'a, 'p, P> %s<'p, P> where P: Reader<'a> %s{\n",
+            decoderName, version > 0 ? "+ ActingVersion " : "");
+        indent(out, 2, "#[allow(dead_code)]\n");
+        indent(out, 2, "pub(crate) fn wrap(parent: &'p P, offset: usize) -> Self {\n");
+        indent(out, 3, "Self { parent, offset }\n");
         indent(out, 2, "}\n\n");
+
+        if (encodedLength > 0)
+        {
+            indent(out, 2, "pub fn try_wrap(parent: &'p P, offset: usize) -> SbeDecodeResult<Self> {\n");
+            indent(out, 3, "parent.get_buf().try_get_slice_at(offset, %d)?;\n", encodedLength);
+            indent(out, 3, "Ok(Self::wrap(parent, offset))\n");
+            indent(out, 2, "}\n\n");
+        }
 
         for (int i = 1, end = tokens.size() - 1; i < end; )
         {

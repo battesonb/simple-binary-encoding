@@ -126,12 +126,12 @@ pub fn car_decode_benchmark(c: &mut Criterion) {
     });
 }
 
-fn decode(state: &State) -> SbeResult<usize> {
+fn decode(state: &State) -> SbeDecodeResult<usize> {
     let mut car = CarDecoder::default();
 
     let buf = ReadBuf::new(state.buffer.as_slice());
-    let header = MessageHeaderDecoder::default().wrap(buf, 0);
-    car = car.header(header, 0);
+    let header = MessageHeaderDecoder::try_wrap(&buf, 0)?;
+    car = car.header(header, 0)?;
 
     // Car...
     car.serial_number();
@@ -154,38 +154,37 @@ fn decode(state: &State) -> SbeResult<usize> {
     extras.get_sports_pack();
     extras.get_sun_roof();
 
-    let mut engine = car.engine_decoder();
+    let engine = car.engine_decoder();
     engine.capacity();
     engine.num_cylinders();
     engine.max_rpm();
     engine.manufacturer_code();
     engine.fuel();
 
-    car = engine.parent()?;
-    let mut fuel_figures = car.fuel_figures_decoder();
+    let mut fuel_figures = car.fuel_figures_decoder()?;
 
-    while let Ok(Some(_)) = fuel_figures.advance() {
+    while let Some(_) = fuel_figures.advance()? {
         fuel_figures.speed();
         fuel_figures.mpg();
     }
+    drop(fuel_figures);
 
-    car = fuel_figures.parent()?;
-    let mut performance_figures = car.performance_figures_decoder();
+    let mut performance_figures = car.performance_figures_decoder()?;
 
-    while let Ok(Some(_)) = performance_figures.advance() {
+    while let Some(_) = performance_figures.advance()? {
         performance_figures.octane_rating();
-        let mut acceleration = performance_figures.acceleration_decoder();
-        while let Ok(Some(_)) = acceleration.advance() {
+        let mut acceleration = performance_figures.acceleration_decoder()?;
+        while let Some(_) = acceleration.advance()? {
             acceleration.mph();
             acceleration.seconds();
         }
-        performance_figures = acceleration.parent()?;
+        drop(acceleration);
     }
+    drop(performance_figures);
 
-    car = performance_figures.parent()?;
-    let coord = car.manufacturer_decoder();
+    let coord = car.manufacturer_decoder()?;
     car.manufacturer_slice(coord);
-    let coord = car.model_decoder();
+    let coord = car.model_decoder()?;
     car.model_slice(coord);
 
     Ok(car.encoded_length())

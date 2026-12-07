@@ -156,55 +156,70 @@ class SubGroup implements RustGenerator.ParentDef
         final PrimitiveType numInGroupPrimitiveType = numInGroupToken.encoding().primitiveType();
 
         // define struct...
-        indent(sb, level - 1, "#[derive(Debug, Default)]\n");
-        indent(sb, level - 1, "pub struct %s<P> {\n", name);
-        indent(sb, level, "parent: Option<P>,\n");
+        indent(sb, level - 1, "#[derive(Debug)]\n");
+        indent(sb, level - 1, "pub struct %s<'a, 'p, P> {\n", name);
+        indent(sb, level, "parent: &'p mut P,\n");
+        indent(sb, level, "buf: ReadBuf<'a>,\n");
         indent(sb, level, "block_length: %s,\n", rustTypeName(blockLengthPrimitiveType));
         indent(sb, level, "count: %s,\n", rustTypeName(numInGroupPrimitiveType));
         indent(sb, level, "index: usize,\n");
         indent(sb, level, "offset: usize,\n");
         indent(sb, level - 1, "}\n\n");
 
-        final int version = tokens.stream().findFirst().get().version();
-        RustGenerator.appendImplDecoderForComposite(schemaVersionType, version, sb, level - 1, name);
+        indent(sb, level - 1, "impl<'a, 'p, P> ActingVersion for %s<'a, 'p, P> where P: ActingVersion {\n", name);
+        indent(sb, level, "#[inline]\n");
+        indent(sb, level, "fn acting_version(&self) -> %s {\n", schemaVersionType);
+        indent(sb, level + 1, "self.parent.acting_version()\n");
+        indent(sb, level, "}\n");
+        indent(sb, level - 1, "}\n\n");
+
+        indent(sb, level - 1, "impl<'a, 'p, P> Reader<'a> for %s<'a, 'p, P> where P: Reader<'a> {\n", name);
+        indent(sb, level, "#[inline]\n");
+        indent(sb, level, "fn get_buf(&self) -> &ReadBuf<'a> {\n");
+        indent(sb, level + 1, "&self.buf\n");
+        indent(sb, level, "}\n");
+        indent(sb, level - 1, "}\n\n");
+
+        indent(sb, level - 1,
+            "impl<'a, 'p, P> Decoder<'a> for %s<'a, 'p, P> where P: Decoder<'a> + ActingVersion {\n", name);
+        indent(sb, level, "#[inline]\n");
+        indent(sb, level, "fn get_limit(&self) -> usize {\n");
+        indent(sb, level + 1, "self.parent.get_limit()\n");
+        indent(sb, level, "}\n\n");
+        indent(sb, level, "#[inline]\n");
+        indent(sb, level, "fn take(&mut self, length: usize) -> SbeDecodeResult<ReadBuf<'a>> {\n");
+        indent(sb, level + 1, "self.parent.take(length)\n");
+        indent(sb, level, "}\n");
+        indent(sb, level - 1, "}\n\n");
 
         // define impl...
-        indent(sb, level - 1, "impl<'a, P> %s<P> where P: Decoder<'a> + ActingVersion + Default {\n", name);
+        indent(sb, level - 1,
+            "impl<'a, 'p, P> %s<'a, 'p, P> where P: Decoder<'a> + ActingVersion {\n", name);
 
         final int dimensionHeaderSize = tokens.get(index).encodedLength();
 
         // define wrap...
-        indent(sb, level, "pub fn wrap(\n");
-        indent(sb, level + 1, "mut self,\n");
-        indent(sb, level + 1, "mut parent: P,\n");
-        indent(sb, level, ") -> Self {\n");
-        indent(sb, level + 1, "let initial_offset = parent.get_limit();\n");
-        indent(sb, level + 1, "let block_length = parent.get_buf().get_%s_at(initial_offset);\n",
+        indent(sb, level, "pub fn wrap(parent: &'p mut P) -> SbeDecodeResult<Self> {\n");
+        indent(sb, level + 1, "let header = parent.take(%d)?;\n", dimensionHeaderSize);
+        indent(sb, level + 1, "let block_length = header.get_%s_at(0);\n",
             rustTypeName(blockLengthPrimitiveType));
-        indent(sb, level + 1, "let count = parent.get_buf().get_%s_at(initial_offset + %d);\n",
+        indent(sb, level + 1, "let count = header.get_%s_at(%d);\n",
             rustTypeName(numInGroupPrimitiveType), numInGroupToken.offset());
-        indent(sb, level + 1, "parent.set_limit(initial_offset + %d);\n",
-            dimensionHeaderSize);
-
-        indent(sb, level + 1, "self.parent = Some(parent);\n");
-        indent(sb, level + 1, "self.block_length = block_length;\n");
-        indent(sb, level + 1, "self.count = count;\n");
-        indent(sb, level + 1, "self.index = usize::MAX;\n");
-        indent(sb, level + 1, "self.offset = 0;\n");
-        indent(sb, level + 1, "self\n");
-        indent(sb, level, "}\n\n");
-
-        // parent function
-        indent(sb, level, "/// group token - %s\n", groupToken);
-        indent(sb, level, "#[inline]\n");
-        indent(sb, level, "pub fn parent(&mut self) -> SbeResult<P> {\n");
-        indent(sb, level + 1, "self.parent.take().ok_or(SbeErr::ParentNotSet)\n");
-        indent(sb, level, "}\n\n");
-
-        // acting_version fn...
-        indent(sb, level, "#[inline]\n");
-        indent(sb, level, "pub fn acting_version(&mut self) -> %s {\n", schemaVersionType);
-        indent(sb, level + 1, "self.parent.as_ref().unwrap().acting_version()\n");
+        RustGenerator.generateDecoderBlockLengthCheck(
+            sb,
+            fields,
+            groupToken.encodedLength(),
+            "parent.acting_version()",
+            "block_length",
+            level + 1);
+        indent(sb, level + 1, "Ok(Self {\n");
+        indent(sb, level + 2, "parent,\n");
+        indent(sb, level + 2, "buf: ReadBuf::default(),\n");
+        indent(sb, level + 2, "block_length,\n");
+        indent(sb, level + 2, "count,\n");
+        indent(sb, level + 2, "index: usize::MAX,\n");
+        indent(sb, level + 2, "offset: 0,\n");
+        indent(sb, level + 1, "})\n");
         indent(sb, level, "}\n\n");
 
         // count function
@@ -215,24 +230,21 @@ class SubGroup implements RustGenerator.ParentDef
 
         // advance function...
         indent(sb, level, "/// will return Some(current index) when successful otherwise None\n");
-        indent(sb, level, "pub fn advance(&mut self) -> SbeResult<Option<usize>> {\n");
+        indent(sb, level, "pub fn advance(&mut self) -> SbeDecodeResult<Option<usize>> {\n");
         indent(sb, level + 1, "let index = self.index.wrapping_add(1);\n");
         indent(sb, level + 1, "if index >= self.count as usize {\n");
         indent(sb, level + 2, " return Ok(None);\n");
         indent(sb, level + 1, "}\n");
-        indent(sb, level + 1, "if let Some(parent) = self.parent.as_mut() {\n");
-        indent(sb, level + 2, "self.offset = parent.get_limit();\n");
-        indent(sb, level + 2, "parent.set_limit(self.offset + self.block_length as usize);\n");
-        indent(sb, level + 2, "self.index = index;\n");
-        indent(sb, level + 2, "Ok(Some(index))\n");
-        indent(sb, level + 1, "} else {\n");
-        indent(sb, level + 2, "Err(SbeErr::ParentNotSet)\n");
-        indent(sb, level + 1, "}\n");
+        indent(sb, level + 1, "let block_length = self.block_length as usize;\n");
+        indent(sb, level + 1, "self.buf = self.parent.take(block_length)?;\n");
+        indent(sb, level + 1, "self.offset = 0;\n");
+        indent(sb, level + 1, "self.index = index;\n");
+        indent(sb, level + 1, "Ok(Some(index))\n");
         indent(sb, level, "}\n\n");
 
         RustGenerator.generateDecoderFields(sb, fields, level);
         RustGenerator.generateDecoderGroups(schemaVersionType, sb, groups, level, this);
-        RustGenerator.generateDecoderVarData(sb, varData, level, true);
+        RustGenerator.generateDecoderVarData(sb, varData, level);
 
         indent(sb, level - 1, "}\n\n"); // close impl
     }

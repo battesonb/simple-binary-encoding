@@ -83,11 +83,12 @@ class MessageCoderDef implements RustGenerator.ParentDef
         }
 
         RustGenerator.appendImplWithLifetimeHeader(sb, msgTypeName); // impl start
-        appendWrapFn(sb);
+        appendWrapFn(sb, fields);
 
         indent(sb, 2, "#[inline]\n");
         indent(sb, 2, "pub const fn encoded_length(&self) -> usize {\n");
-        indent(sb, 3, "self.limit - self.offset\n");
+        indent(sb, 3, codecType == Decoder ?
+            "self.cursor.limit - self.initial_offset\n" : "self.limit - self.offset\n");
         indent(sb, 2, "}\n\n");
 
         if (codecType == Decoder)
@@ -96,7 +97,7 @@ class MessageCoderDef implements RustGenerator.ParentDef
 
             RustGenerator.generateDecoderFields(sb, fields, 2);
             RustGenerator.generateDecoderGroups(schemaVersionType(), sb, groups, 2, this);
-            RustGenerator.generateDecoderVarData(sb, varData, 2, false);
+            RustGenerator.generateDecoderVarData(sb, varData, 2);
         }
         else
         {
@@ -148,14 +149,18 @@ class MessageCoderDef implements RustGenerator.ParentDef
     void appendMessageHeaderDecoderFn(final Appendable out) throws IOException
     {
         indent(out, 2, "#[inline]\n");
-        indent(out, 2, "pub fn header(self, mut header: %s<ReadBuf<'a>>, offset: usize) -> Self {\n",
-            decoderName(headerType));
-        indent(out, 3, "debug_assert_eq!(SBE_TEMPLATE_ID, header.template_id());\n");
+        indent(out, 2, "pub fn header(\n");
+        indent(out, 3, "self,\n");
+        indent(out, 3, "header: %s<'_, ReadBuf<'a>>,\n", decoderName(headerType));
+        indent(out, 3, "offset: usize,\n");
+        indent(out, 2, ") -> SbeDecodeResult<Self> {\n");
         indent(out, 3, "let acting_block_length = header.block_length();\n");
-        indent(out, 3, "let acting_version = header.version();\n\n");
-        indent(out, 3, "self.wrap(\n");
-        indent(out, 4, "header.parent().unwrap(),\n");
-        indent(out, 4, "offset + %s::ENCODED_LENGTH,\n", codecModName(headerType));
+        indent(out, 3, "let acting_version = header.version();\n");
+        indent(out, 3, "let buf = *header.get_buf();\n");
+        indent(out, 3, "let message_offset = offset + %s::ENCODED_LENGTH;\n", codecModName(headerType));
+        indent(out, 3, "self.try_wrap(\n");
+        indent(out, 4, "buf,\n");
+        indent(out, 4, "message_offset,\n");
         indent(out, 4, "acting_block_length,\n");
         indent(out, 4, "acting_version,\n");
         indent(out, 3, ")\n");
@@ -174,10 +179,18 @@ class MessageCoderDef implements RustGenerator.ParentDef
         }
 
         indent(out, 1, "pub struct %s {\n", withBufLifetime(structName));
-        indent(out, 2, "buf: %s,\n", withBufLifetime(this.codecType.bufType()));
+        if (this.codecType == Decoder)
+        {
+            indent(out, 2, "buf: ReadBuf<'a>,\n");
+            indent(out, 2, "cursor: DecodeCursor<'a>,\n");
+        }
+        else
+        {
+            indent(out, 2, "buf: %s,\n", withBufLifetime(this.codecType.bufType()));
+            indent(out, 2, "limit: usize,\n");
+        }
         indent(out, 2, "initial_offset: usize,\n");
         indent(out, 2, "offset: usize,\n");
-        indent(out, 2, "limit: usize,\n");
         if (this.codecType == Decoder)
         {
             indent(out, 2, "pub acting_block_length: %s,\n", blockLengthType());
@@ -186,37 +199,42 @@ class MessageCoderDef implements RustGenerator.ParentDef
         indent(out, 1, "}\n\n");
     }
 
-    void appendWrapFn(final Appendable out) throws IOException
+    void appendWrapFn(final Appendable out, final List<Token> fields) throws IOException
     {
         if (this.codecType == Decoder)
         {
-            indent(out, 2, "pub fn wrap(\n");
+            indent(out, 2, "#[inline(always)]\n");
+            indent(out, 2, "pub fn try_wrap(\n");
             indent(out, 3, "mut self,\n");
             indent(out, 3, "buf: %s,\n", withBufLifetime(this.codecType.bufType()));
             indent(out, 3, "offset: usize,\n");
             indent(out, 3, "acting_block_length: %s,\n", blockLengthType());
             indent(out, 3, "acting_version: %s,\n", schemaVersionType());
-            indent(out, 2, ") -> Self {\n");
-            indent(out, 3, "let limit = offset + acting_block_length as usize;\n");
+            indent(out, 2, ") -> SbeDecodeResult<Self> {\n");
+            RustGenerator.generateDecoderBlockLengthCheck(
+                out, fields, msgToken.encodedLength(), "acting_version", "acting_block_length", 3);
+            indent(out, 3, "let mut cursor = DecodeCursor::new(buf, offset)?;\n");
+            indent(out, 3, "self.buf = cursor.take(acting_block_length as usize)?;\n");
+            indent(out, 3, "self.cursor = cursor;\n");
+            indent(out, 3, "self.initial_offset = offset;\n");
+            indent(out, 3, "self.offset = 0;\n");
+            indent(out, 3, "self.acting_block_length = acting_block_length;\n");
+            indent(out, 3, "self.acting_version = acting_version;\n");
+            indent(out, 3, "Ok(self)\n");
+            indent(out, 2, "}\n\n");
         }
         else
         {
             indent(out, 2, "pub fn wrap(mut self, buf: %s, offset: usize) -> Self {\n",
                 withBufLifetime(this.codecType.bufType()));
             indent(out, 3, "let limit = offset + SBE_BLOCK_LENGTH as usize;\n");
+            indent(out, 3, "self.buf = buf;\n");
+            indent(out, 3, "self.initial_offset = offset;\n");
+            indent(out, 3, "self.offset = offset;\n");
+            indent(out, 3, "self.limit = limit;\n");
+            indent(out, 3, "self\n");
+            indent(out, 2, "}\n\n");
         }
-
-        indent(out, 3, "self.buf = buf;\n");
-        indent(out, 3, "self.initial_offset = offset;\n");
-        indent(out, 3, "self.offset = offset;\n");
-        indent(out, 3, "self.limit = limit;\n");
-        if (this.codecType == Decoder)
-        {
-            indent(out, 3, "self.acting_block_length = acting_block_length;\n");
-            indent(out, 3, "self.acting_version = acting_version;\n");
-        }
-        indent(out, 3, "self\n");
-        indent(out, 2, "}\n\n");
     }
 
     static void generateEncoder(

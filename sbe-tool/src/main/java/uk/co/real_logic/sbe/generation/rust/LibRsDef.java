@@ -69,7 +69,6 @@ class LibRsDef
             indent(libRs, 0, "#![allow(clippy::all)]\n");
             indent(libRs, 0, "#![allow(non_camel_case_types)]\n\n");
             indent(libRs, 0, "#![allow(ambiguous_glob_reexports)]\n\n");
-            indent(libRs, 0, "use ::core::{convert::TryInto};\n\n");
 
             final ArrayList<String> modules = new ArrayList<>();
             try (Stream<Path> walk = Files.walk(outputManager.getSrcDirPath()))
@@ -100,6 +99,7 @@ class LibRsDef
             generateDecoderTraits(schemaVersionType, libRs);
 
             generateReadBuf(libRs, byteOrder);
+            generateDecodeCursor(libRs);
             generateWriteBuf(libRs, byteOrder);
         }
     }
@@ -131,7 +131,7 @@ class LibRsDef
 
         indent(writer, 0, "pub trait Decoder<'a>: Reader<'a> {\n");
         indent(writer, 1, "fn get_limit(&self) -> usize;\n");
-        indent(writer, 1, "fn set_limit(&mut self, limit: usize);\n");
+        indent(writer, 1, "fn take(&mut self, length: usize) -> SbeDecodeResult<ReadBuf<'a>>;\n");
         indent(writer, 0, "}\n\n");
     }
 
@@ -162,6 +162,28 @@ class LibRsDef
         indent(writer, 0, "}\n");
 
         indent(writer, 0, "impl std::error::Error for SbeErr {}\n\n");
+
+        indent(writer, 0, "pub type SbeDecodeResult<T> = core::result::Result<T, SbeDecodeError>;\n\n");
+        indent(writer, 0, "#[non_exhaustive]\n");
+        indent(writer, 0, "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]\n");
+        indent(writer, 0, "pub enum SbeDecodeError {\n");
+        indent(writer, 1, "BufferTooShort,\n");
+        indent(writer, 1, "InvalidBlockLength,\n");
+        indent(writer, 0, "}\n");
+
+        indent(writer, 0, "impl core::fmt::Display for SbeDecodeError {\n");
+        indent(writer, 1, "#[inline]\n");
+        indent(writer, 1, "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {\n");
+        indent(writer, 2, "write!(f, \"{self:?}\")\n");
+        indent(writer, 1, "}\n");
+        indent(writer, 0, "}\n");
+
+        indent(writer, 0, "impl std::error::Error for SbeDecodeError {}\n\n");
+
+        indent(writer, 0, "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n");
+        indent(writer, 0, "pub struct VarDataRange<'a> {\n");
+        indent(writer, 1, "data: &'a [u8],\n");
+        indent(writer, 0, "}\n\n");
     }
 
     static void generateEitherEnum(final Writer writer) throws IOException
@@ -198,7 +220,9 @@ class LibRsDef
 
         indent(writer, 1, "#[inline]\n");
         indent(writer, 1, "pub(crate) fn get_bytes_at<const N: usize>(slice: &[u8], index: usize) -> [u8; N] {\n");
-        indent(writer, 2, "slice[index..index+N].try_into().expect(\"slice with incorrect length\")\n");
+        indent(writer, 2, "let mut bytes = [0; N];\n");
+        indent(writer, 2, "bytes.copy_from_slice(&slice[index..index + N]);\n");
+        indent(writer, 2, "bytes\n");
         indent(writer, 1, "}\n");
 
         final LinkedHashSet<String> uniquePrimitiveTypes
@@ -208,7 +232,7 @@ class LibRsDef
         uniquePrimitiveTypes.remove("u8");
         indent(writer, 0, "\n");
         indent(writer, 1, "#[inline]\n");
-        indent(writer, 1, "pub const fn get_u8_at(&self, index: usize) -> u8 {\n");
+        indent(writer, 1, "pub(crate) const fn get_u8_at(&self, index: usize) -> u8 {\n");
         indent(writer, 2, "self.data[index]\n");
         indent(writer, 1, "}\n");
 
@@ -217,19 +241,56 @@ class LibRsDef
             // get_<primitive>_at
             indent(writer, 0, "\n");
             indent(writer, 1, "#[inline]\n");
-            indent(writer, 1, "pub fn get_%1$s_at(&self, index: usize) -> %1$s {\n", primitiveType);
+            indent(writer, 1, "pub(crate) fn get_%1$s_at(&self, index: usize) -> %1$s {\n", primitiveType);
             indent(writer, 2, "%s::from_%s_bytes(Self::get_bytes_at(self.data, index))\n", primitiveType, endianness);
             indent(writer, 1, "}\n");
         }
 
+        // try_get_slice_at
+        indent(writer, 0, "\n");
+        indent(writer, 1, "#[inline]\n");
+        indent(writer, 1,
+            "pub(crate) fn try_get_slice_at(&self, index: usize, len: usize) -> SbeDecodeResult<&'a [u8]> {\n");
+        indent(writer, 2, "let end = index.checked_add(len).ok_or(SbeDecodeError::BufferTooShort)?;\n");
+        indent(writer, 2, "self.data.get(index..end).ok_or(SbeDecodeError::BufferTooShort)\n");
+        indent(writer, 1, "}\n");
+
         // get_slice_at
         indent(writer, 0, "\n");
         indent(writer, 1, "#[inline]\n");
-        indent(writer, 1, "pub fn get_slice_at(&self, index: usize, len: usize) -> &[u8] {\n");
+        indent(writer, 1, "pub(crate) fn get_slice_at(&self, index: usize, len: usize) -> &'a [u8] {\n");
         indent(writer, 2, "&self.data[index..index+len]\n");
         indent(writer, 1, "}\n\n");
 
         writer.append("}\n");
+    }
+
+    static void generateDecodeCursor(final Appendable writer) throws IOException
+    {
+        indent(writer, 0, "\n#[derive(Clone, Copy, Debug, Default)]\n");
+        indent(writer, 0, "pub(crate) struct DecodeCursor<'a> {\n");
+        indent(writer, 1, "remaining: &'a [u8],\n");
+        indent(writer, 1, "limit: usize,\n");
+        indent(writer, 0, "}\n\n");
+
+        indent(writer, 0, "impl<'a> DecodeCursor<'a> {\n");
+        indent(writer, 1, "#[inline]\n");
+        indent(writer, 1, "fn new(buf: ReadBuf<'a>, offset: usize) -> SbeDecodeResult<Self> {\n");
+        indent(writer, 2, "let remaining = buf.data.get(offset..).ok_or(SbeDecodeError::BufferTooShort)?;\n");
+        indent(writer, 2, "Ok(Self { remaining, limit: offset })\n");
+        indent(writer, 1, "}\n\n");
+
+        indent(writer, 1, "#[inline(always)]\n");
+        indent(writer, 1, "fn take(&mut self, length: usize) -> SbeDecodeResult<ReadBuf<'a>> {\n");
+        indent(writer, 2, "if self.remaining.len() < length {\n");
+        indent(writer, 3, "return Err(SbeDecodeError::BufferTooShort);\n");
+        indent(writer, 2, "}\n");
+        indent(writer, 2, "let (taken, remaining) = self.remaining.split_at(length);\n");
+        indent(writer, 2, "self.remaining = remaining;\n");
+        indent(writer, 2, "self.limit += length;\n");
+        indent(writer, 2, "Ok(ReadBuf::new(taken))\n");
+        indent(writer, 1, "}\n");
+        indent(writer, 0, "}\n");
     }
 
     static void generateWriteBuf(final Writer writer, final ByteOrder byteOrder) throws IOException
