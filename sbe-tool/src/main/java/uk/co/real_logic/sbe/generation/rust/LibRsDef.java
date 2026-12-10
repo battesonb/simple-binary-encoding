@@ -92,7 +92,7 @@ class LibRsDef
 
             generateSbeSchemaConsts(libRs, ir);
 
-            generateSbeErrorEnum(libRs);
+            generateSbeEncodeErrororEnum(libRs);
             generateEitherEnum(libRs);
 
             generateEncoderTraits(libRs);
@@ -146,22 +146,22 @@ class LibRsDef
         indent(writer, 0, "pub const SBE_SEMANTIC_VERSION: &str = \"%s\";\n\n", semanticVersion);
     }
 
-    static void generateSbeErrorEnum(final Writer writer) throws IOException
+    static void generateSbeEncodeErrororEnum(final Writer writer) throws IOException
     {
-        indent(writer, 0, "pub type SbeResult<T> = core::result::Result<T, SbeErr>;\n\n");
+        indent(writer, 0, "pub type SbeEncodeResult<T> = core::result::Result<T, SbeEncodeError>;\n\n");
         indent(writer, 0, "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]\n");
-        indent(writer, 0, "pub enum SbeErr {\n");
+        indent(writer, 0, "pub enum SbeEncodeError {\n");
         indent(writer, 1, "ParentNotSet,\n");
         indent(writer, 0, "}\n");
 
-        indent(writer, 0, "impl core::fmt::Display for SbeErr {\n");
+        indent(writer, 0, "impl core::fmt::Display for SbeEncodeError {\n");
         indent(writer, 1, "#[inline]\n");
         indent(writer, 1, "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {\n");
         indent(writer, 2, "write!(f, \"{self:?}\")\n");
         indent(writer, 1, "}\n");
         indent(writer, 0, "}\n");
 
-        indent(writer, 0, "impl std::error::Error for SbeErr {}\n\n");
+        indent(writer, 0, "impl std::error::Error for SbeEncodeError {}\n\n");
 
         indent(writer, 0, "pub type SbeDecodeResult<T> = core::result::Result<T, SbeDecodeError>;\n\n");
         indent(writer, 0, "#[non_exhaustive]\n");

@@ -10,7 +10,7 @@ use ext::{
     message_header_codec::{self as ext_header, MessageHeaderDecoder as ExtHeaderDecoder},
     model::Model as ExtModel,
     optional_extras::OptionalExtras as ExtOptionalExtras,
-    ReadBuf as ExtReadBuf, SbeResult as ExtSbeResult, WriteBuf as ExtWriteBuf,
+    ReadBuf as ExtReadBuf, SbeEncodeResult as ExtSbeEncodeResult, WriteBuf as ExtWriteBuf,
 };
 use i895::{
     issue_895_codec::{Issue895Decoder, Issue895Encoder},
@@ -56,7 +56,7 @@ macro_rules! create_encoder_with_header_parent {
 
 fn create_issue_895_encoder(
     buffer: &mut Vec<u8>,
-) -> Result<Issue895Encoder<'_>, i895::SbeErr> {
+) -> Result<Issue895Encoder<'_>, i895::SbeEncodeError> {
     create_encoder_with_header_parent!(
         buffer,
         Issue895Encoder<'_>,
@@ -67,7 +67,7 @@ fn create_issue_895_encoder(
 
 fn create_issue_972_encoder(
     buffer: &mut Vec<u8>,
-) -> Result<Issue972Encoder<'_>, i972::SbeErr> {
+) -> Result<Issue972Encoder<'_>, i972::SbeEncodeError> {
     create_encoder_with_header_parent!(
         buffer,
         Issue972Encoder<'_>,
@@ -78,7 +78,7 @@ fn create_issue_972_encoder(
 
 fn create_optional_enum_nullify_encoder(
     buffer: &mut Vec<u8>,
-) -> Result<OptionalEnumNullifyEncoder<'_>, oen::SbeErr> {
+) -> Result<OptionalEnumNullifyEncoder<'_>, oen::SbeEncodeError> {
     create_encoder_with_header_parent!(
         buffer,
         OptionalEnumNullifyEncoder<'_>,
@@ -89,7 +89,7 @@ fn create_optional_enum_nullify_encoder(
 
 fn create_mass_quote_encoder(
     buffer: &mut Vec<u8>,
-) -> Result<MassQuoteEncoder<'_>, mqfix::SbeErr> {
+) -> Result<MassQuoteEncoder<'_>, mqfix::SbeEncodeError> {
     create_encoder_with_header_parent!(
         buffer,
         MassQuoteEncoder<'_>,
@@ -121,7 +121,7 @@ fn decode_optional_enum_nullify(
 fn encode_extension_car_for_optional_field_test(
     cup_holder_count: Option<u8>,
     nullify: bool,
-) -> ExtSbeResult<Vec<u8>> {
+) -> ExtSbeEncodeResult<Vec<u8>> {
     use examples_extension::Encoder;
     let mut buffer = vec![0u8; 256];
     let mut car = ExtCarEncoder::default();

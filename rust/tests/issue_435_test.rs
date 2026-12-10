@@ -3,7 +3,7 @@ use issue_435::{
     set_ref::SetRef, *,
 };
 
-fn create_encoder(buffer: &mut Vec<u8>) -> SbeResult<Issue435Encoder<'_>> {
+fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<Issue435Encoder<'_>> {
     let issue_435 = Issue435Encoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         message_header_codec::ENCODED_LENGTH,

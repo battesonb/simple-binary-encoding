@@ -9,7 +9,7 @@ use examples_baseline::{
     message_header_codec::MessageHeaderDecoder,
     model::Model,
     optional_extras::OptionalExtras,
-    Encoder, ReadBuf, SbeResult, WriteBuf,
+    Encoder, ReadBuf, SbeEncodeResult, WriteBuf,
 };
 use std::{fs::File, io::prelude::*};
 
@@ -167,7 +167,7 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> TestResult {
     Ok(())
 }
 
-fn encode_car_from_scratch() -> SbeResult<(usize, Vec<u8>)> {
+fn encode_car_from_scratch() -> SbeEncodeResult<(usize, Vec<u8>)> {
     let mut buffer = vec![0u8; 256];
     let mut car = CarEncoder::default();
     let mut fuel_figures = FuelFiguresEncoder::default();

@@ -1936,8 +1936,8 @@ public class RustGenerator implements CodeGenerator
         // parent fn...
         indent(out, 2, "/// parent fns\n");
         indent(out, 2, "#[inline]\n");
-        indent(out, 2, "pub fn parent(&mut self) -> SbeResult<P> {\n");
-        indent(out, 3, "self.parent.take().ok_or(SbeErr::ParentNotSet)\n");
+        indent(out, 2, "pub fn parent(&mut self) -> SbeEncodeResult<P> {\n");
+        indent(out, 3, "self.parent.take().ok_or(SbeEncodeError::ParentNotSet)\n");
         indent(out, 2, "}\n\n");
 
         final NullifyTargets nullifyTargets = new NullifyTargets();

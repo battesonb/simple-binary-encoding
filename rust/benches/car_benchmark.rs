@@ -27,7 +27,7 @@ pub fn car_encode_benchmark(c: &mut Criterion) {
     });
 }
 
-fn encode(state: &mut State) -> SbeResult<usize> {
+fn encode(state: &mut State) -> SbeEncodeResult<usize> {
     let buffer = state.buffer.as_mut_slice();
     let mut car = CarEncoder::default();
     let mut fuel_figures = FuelFiguresEncoder::default();

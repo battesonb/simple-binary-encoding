@@ -111,14 +111,14 @@ class SubGroup implements RustGenerator.ParentDef
 
         // parent function
         indent(sb, level, "#[inline]\n");
-        indent(sb, level, "pub fn parent(&mut self) -> SbeResult<P> {\n");
-        indent(sb, level + 1, "self.parent.take().ok_or(SbeErr::ParentNotSet)\n");
+        indent(sb, level, "pub fn parent(&mut self) -> SbeEncodeResult<P> {\n");
+        indent(sb, level + 1, "self.parent.take().ok_or(SbeEncodeError::ParentNotSet)\n");
         indent(sb, level, "}\n\n");
 
         // advance function...
         indent(sb, level, "/// will return Some(current index) when successful otherwise None\n");
         indent(sb, level, "#[inline]\n");
-        indent(sb, level, "pub fn advance(&mut self) -> SbeResult<Option<usize>> {\n");
+        indent(sb, level, "pub fn advance(&mut self) -> SbeEncodeResult<Option<usize>> {\n");
         indent(sb, level + 1, "let index = self.index.wrapping_add(1);\n");
         indent(sb, level + 1, "if index >= self.count as usize {\n");
         indent(sb, level + 2, "return Ok(None);\n");
@@ -130,7 +130,7 @@ class SubGroup implements RustGenerator.ParentDef
         indent(sb, level + 2, "self.index = index;\n");
         indent(sb, level + 2, "Ok(Some(index))\n");
         indent(sb, level + 1, "} else {\n");
-        indent(sb, level + 2, "Err(SbeErr::ParentNotSet)\n");
+        indent(sb, level + 2, "Err(SbeEncodeError::ParentNotSet)\n");
         indent(sb, level + 1, "}\n");
         indent(sb, level, "}\n\n");
 

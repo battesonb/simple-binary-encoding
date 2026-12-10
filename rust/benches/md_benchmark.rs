@@ -24,7 +24,7 @@ pub fn md_encode_benchmark(c: &mut Criterion) {
     });
 }
 
-fn encode_md(state: &mut State) -> SbeResult<usize> {
+fn encode_md(state: &mut State) -> SbeEncodeResult<usize> {
     let buffer = state.buffer.as_mut_slice();
     let mut market_data = MarketDataIncrementalRefreshTradesEncoder::default();
     let mut md_inc_grp = MdIncGrpEncoder::default();
