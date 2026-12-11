@@ -7,9 +7,11 @@ use fixed_sized_primitive_array::{
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn create_encoder(buffer: &mut [u8]) -> DemoEncoder<'_> {
-    let encoder = DemoEncoder::default().wrap(WriteBuf::new(buffer), ENCODED_LENGTH);
-    let mut header = encoder.header(0);
-    header.parent().unwrap()
+    let mut encoder = DemoEncoder::default().wrap(WriteBuf::new(buffer), ENCODED_LENGTH);
+    {
+        let _header = encoder.header(0);
+    }
+    encoder
 }
 
 #[test]

@@ -1,10 +1,12 @@
 use issue_895::{issue_895_codec::*, message_header_codec::*, *};
 
 fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<Issue895Encoder<'_>> {
-    let issue_895 =
+    let mut issue_895 =
         Issue895Encoder::default().wrap(WriteBuf::new(buffer.as_mut_slice()), ENCODED_LENGTH);
-    let mut header = issue_895.header(0);
-    header.parent()
+    {
+        let _header = issue_895.header(0);
+    }
+    Ok(issue_895)
 }
 
 #[test]

@@ -10,13 +10,14 @@ fn encode_and_decode_with_custom_header() -> Result<(), Box<dyn std::error::Erro
     let offset = 5;
     assert_eq!(12, custom_message_header_codec::ENCODED_LENGTH);
 
-    let encoder = TestMessageEncoder::default().wrap(
+    let mut encoder = TestMessageEncoder::default().wrap(
         WriteBuf::new(&mut buffer),
         offset + custom_message_header_codec::ENCODED_LENGTH,
     );
-    let mut header = encoder.header(offset);
-    header.extra(123);
-    let mut encoder = header.parent()?;
+    {
+        let mut header = encoder.header(offset);
+        header.extra(123);
+    }
     encoder.value(456);
 
     assert_eq!(

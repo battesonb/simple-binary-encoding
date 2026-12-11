@@ -136,8 +136,8 @@ class MessageCoderDef implements RustGenerator.ParentDef
     {
         final String headerEncoderType = encoderName(headerType);
         indent(out, 2, "#[inline]\n");
-        indent(out, 2, "pub fn header(self, offset: usize) -> %s<Self> {\n", headerEncoderType);
-        indent(out, 3, "let mut header = %s::default().wrap(self, offset);\n", headerEncoderType);
+        indent(out, 2, "pub fn header(&mut self, offset: usize) -> %s<'_, Self> {\n", headerEncoderType);
+        indent(out, 3, "let mut header = %s::wrap(self, offset);\n", headerEncoderType);
         indent(out, 3, "header.block_length(SBE_BLOCK_LENGTH);\n");
         indent(out, 3, "header.template_id(SBE_TEMPLATE_ID);\n");
         indent(out, 3, "header.schema_id(SBE_SCHEMA_ID);\n");

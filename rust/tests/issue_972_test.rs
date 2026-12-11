@@ -1,22 +1,26 @@
 use issue_972::{issue_972_codec::*, message_header_codec::MessageHeaderDecoder, *};
 
 fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<Issue972Encoder<'_>> {
-    let issue_972 = Issue972Encoder::default().wrap(
+    let mut issue_972 = Issue972Encoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         message_header_codec::ENCODED_LENGTH,
     );
-    let mut header = issue_972.header(0);
-    header.parent()
+    {
+        let _header = issue_972.header(0);
+    }
+    Ok(issue_972)
 }
 
 #[test]
 fn round_trip() -> Result<(), Box<dyn std::error::Error>> {
     // encode...
     let mut buffer = vec![0u8; 256];
-    let encoder = create_encoder(&mut buffer)?;
-    let mut new_composite_encoder = encoder.new_field_encoder();
-    new_composite_encoder.f1(2007);
-    new_composite_encoder.f2(2012);
+    let mut encoder = create_encoder(&mut buffer)?;
+    {
+        let mut new_composite_encoder = encoder.new_field_encoder();
+        new_composite_encoder.f1(2007);
+        new_composite_encoder.f2(2012);
+    }
 
     // decode...
     let buf = ReadBuf::new(buffer.as_slice());

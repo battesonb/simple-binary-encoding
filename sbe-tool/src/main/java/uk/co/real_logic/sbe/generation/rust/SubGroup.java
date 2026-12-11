@@ -64,28 +64,26 @@ class SubGroup implements RustGenerator.ParentDef
         final PrimitiveType numInGroupPrimitiveType = numInGroupToken.encoding().primitiveType();
 
         // define struct...
-        indent(sb, level - 1, "#[derive(Debug, Default)]\n");
-        indent(sb, level - 1, "pub struct %s<P> {\n", name);
-        indent(sb, level, "parent: Option<P>,\n");
+        indent(sb, level - 1, "#[derive(Debug)]\n");
+        indent(sb, level - 1, "pub struct %s<'p, P> {\n", name);
+        indent(sb, level, "parent: &'p mut P,\n");
         indent(sb, level, "count: %s,\n", rustTypeName(numInGroupPrimitiveType));
         indent(sb, level, "index: usize,\n");
         indent(sb, level, "offset: usize,\n");
-        indent(sb, level, "initial_limit: usize,\n");
         indent(sb, level - 1, "}\n\n");
 
         final RustGenerator.NullifyTargets nullifyTargets = RustGenerator.getNullifyTargets(fields);
         RustGenerator.appendImplEncoderForComposite(sb, level - 1, name, nullifyTargets);
 
         // define impl...
-        indent(sb, level - 1, "impl<'a, P> %s<P> where P: Encoder<'a> + Default {\n", name);
+        indent(sb, level - 1, "impl<'a, 'p, P> %s<'p, P> where P: Encoder<'a> {\n", name);
 
         final int dimensionHeaderSize = tokens.get(index).encodedLength();
 
         // define wrap...
         indent(sb, level, "#[inline]\n");
         indent(sb, level, "pub fn wrap(\n");
-        indent(sb, level + 1, "mut self,\n");
-        indent(sb, level + 1, "mut parent: P,\n");
+        indent(sb, level + 1, "parent: &'p mut P,\n");
         indent(sb, level + 1, "count: %s,\n", rustTypeName(numInGroupPrimitiveType));
         indent(sb, level, ") -> Self {\n");
         indent(sb, level + 1, "let initial_limit = parent.get_limit();\n");
@@ -95,12 +93,12 @@ class SubGroup implements RustGenerator.ParentDef
         indent(sb, level + 1, "parent.get_buf_mut().put_%s_at(initial_limit + %d, count);\n",
             rustTypeName(numInGroupPrimitiveType), numInGroupToken.offset());
 
-        indent(sb, level + 1, "self.parent = Some(parent);\n");
-        indent(sb, level + 1, "self.count = count;\n");
-        indent(sb, level + 1, "self.index = usize::MAX;\n");
-        indent(sb, level + 1, "self.offset = usize::MAX;\n");
-        indent(sb, level + 1, "self.initial_limit = initial_limit;\n");
-        indent(sb, level + 1, "self\n");
+        indent(sb, level + 1, "Self {\n");
+        indent(sb, level + 2, "parent,\n");
+        indent(sb, level + 2, "count,\n");
+        indent(sb, level + 2, "index: usize::MAX,\n");
+        indent(sb, level + 2, "offset: usize::MAX,\n");
+        indent(sb, level + 1, "}\n");
         indent(sb, level, "}\n\n");
 
         // block_length function
@@ -109,29 +107,19 @@ class SubGroup implements RustGenerator.ParentDef
         indent(sb, level + 1, "%d\n", this.groupToken.encodedLength());
         indent(sb, level, "}\n\n");
 
-        // parent function
-        indent(sb, level, "#[inline]\n");
-        indent(sb, level, "pub fn parent(&mut self) -> SbeEncodeResult<P> {\n");
-        indent(sb, level + 1, "self.parent.take().ok_or(SbeEncodeError::ParentNotSet)\n");
-        indent(sb, level, "}\n\n");
-
         // advance function...
         indent(sb, level, "/// will return Some(current index) when successful otherwise None\n");
         indent(sb, level, "#[inline]\n");
-        indent(sb, level, "pub fn advance(&mut self) -> SbeEncodeResult<Option<usize>> {\n");
+        indent(sb, level, "pub fn advance(&mut self) -> Option<usize> {\n");
         indent(sb, level + 1, "let index = self.index.wrapping_add(1);\n");
         indent(sb, level + 1, "if index >= self.count as usize {\n");
-        indent(sb, level + 2, "return Ok(None);\n");
+        indent(sb, level + 2, "return None;\n");
         indent(sb, level + 1, "}\n");
 
-        indent(sb, level + 1, "if let Some(parent) = self.parent.as_mut() {\n");
-        indent(sb, level + 2, "self.offset = parent.get_limit();\n");
-        indent(sb, level + 2, "parent.set_limit(self.offset + Self::block_length() as usize);\n");
-        indent(sb, level + 2, "self.index = index;\n");
-        indent(sb, level + 2, "Ok(Some(index))\n");
-        indent(sb, level + 1, "} else {\n");
-        indent(sb, level + 2, "Err(SbeEncodeError::ParentNotSet)\n");
-        indent(sb, level + 1, "}\n");
+        indent(sb, level + 1, "self.offset = self.parent.get_limit();\n");
+        indent(sb, level + 1, "self.parent.set_limit(self.offset + Self::block_length() as usize);\n");
+        indent(sb, level + 1, "self.index = index;\n");
+        indent(sb, level + 1, "Some(index)\n");
         indent(sb, level, "}\n\n");
 
         RustGenerator.generateEncoderFields(sb, fields, level);

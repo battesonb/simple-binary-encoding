@@ -29,14 +29,13 @@ pub fn car_encode_benchmark(c: &mut Criterion) {
 
 fn encode(state: &mut State) -> SbeEncodeResult<usize> {
     let buffer = state.buffer.as_mut_slice();
-    let mut car = CarEncoder::default();
-    let mut fuel_figures = FuelFiguresEncoder::default();
-    let mut performance_figures = PerformanceFiguresEncoder::default();
-    let mut acceleration = AccelerationEncoder::default();
+    let mut car =
+        CarEncoder::default().wrap(WriteBuf::new(buffer), message_header_codec::ENCODED_LENGTH);
     let mut extras = OptionalExtras::default();
 
-    car = car.wrap(WriteBuf::new(buffer), message_header_codec::ENCODED_LENGTH);
-    car = car.header(0).parent()?;
+    {
+        let _header = car.header(0);
+    }
 
     car.code(Model::A);
     car.model_year(2005);
@@ -49,62 +48,66 @@ fn encode(state: &mut State) -> SbeEncodeResult<usize> {
     extras.set_sun_roof(true);
     car.extras(extras);
 
-    let mut engine = car.engine_encoder();
-    engine.capacity(4200);
-    engine.num_cylinders(8);
-    engine.manufacturer_code(&[97, 98, 99]); // abc
+    {
+        let mut engine = car.engine_encoder();
+        engine.capacity(4200);
+        engine.num_cylinders(8);
+        engine.manufacturer_code(&[97, 98, 99]); // abc
+    }
 
-    car = engine.parent()?;
-    fuel_figures = car.fuel_figures_encoder(3, fuel_figures);
-    fuel_figures.advance()?;
-    fuel_figures.speed(30);
-    fuel_figures.mpg(35.9);
+    {
+        let mut fuel_figures = car.fuel_figures_encoder(3);
+        fuel_figures.advance();
+        fuel_figures.speed(30);
+        fuel_figures.mpg(35.9);
 
-    fuel_figures.advance()?;
-    fuel_figures.speed(55);
-    fuel_figures.mpg(49.0);
+        fuel_figures.advance();
+        fuel_figures.speed(55);
+        fuel_figures.mpg(49.0);
 
-    fuel_figures.advance()?;
-    fuel_figures.speed(75);
-    fuel_figures.mpg(40.0);
+        fuel_figures.advance();
+        fuel_figures.speed(75);
+        fuel_figures.mpg(40.0);
+    }
 
-    car = fuel_figures.parent()?;
-    performance_figures = car.performance_figures_encoder(2, performance_figures);
-    performance_figures.advance()?;
-    performance_figures.octane_rating(95);
+    {
+        let mut performance_figures = car.performance_figures_encoder(2);
+        performance_figures.advance();
+        performance_figures.octane_rating(95);
 
-    acceleration = performance_figures.acceleration_encoder(3, acceleration);
-    acceleration.advance()?;
-    acceleration.mph(30);
-    acceleration.seconds(4.0);
+        {
+            let mut acceleration = performance_figures.acceleration_encoder(3);
+            acceleration.advance();
+            acceleration.mph(30);
+            acceleration.seconds(4.0);
 
-    acceleration.advance()?;
-    acceleration.mph(60);
-    acceleration.seconds(7.5);
+            acceleration.advance();
+            acceleration.mph(60);
+            acceleration.seconds(7.5);
 
-    acceleration.advance()?;
-    acceleration.mph(100);
-    acceleration.seconds(12.2);
+            acceleration.advance();
+            acceleration.mph(100);
+            acceleration.seconds(12.2);
+        }
 
-    performance_figures = acceleration.parent()?;
-    performance_figures.advance()?;
-    performance_figures.octane_rating(99);
+        performance_figures.advance();
+        performance_figures.octane_rating(99);
 
-    acceleration = performance_figures.acceleration_encoder(3, acceleration);
-    acceleration.advance()?;
-    acceleration.mph(30);
-    acceleration.seconds(3.8);
+        {
+            let mut acceleration = performance_figures.acceleration_encoder(3);
+            acceleration.advance();
+            acceleration.mph(30);
+            acceleration.seconds(3.8);
 
-    acceleration.advance()?;
-    acceleration.mph(60);
-    acceleration.seconds(7.1);
+            acceleration.advance();
+            acceleration.mph(60);
+            acceleration.seconds(7.1);
 
-    acceleration.advance()?;
-    acceleration.mph(100);
-    acceleration.seconds(11.8);
-
-    performance_figures = acceleration.parent()?;
-    car = performance_figures.parent()?;
+            acceleration.advance();
+            acceleration.mph(100);
+            acceleration.seconds(11.8);
+        }
+    }
 
     car.manufacturer(MANUFACTURER);
     car.model(MODEL);

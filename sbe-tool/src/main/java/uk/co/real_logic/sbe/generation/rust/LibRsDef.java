@@ -149,10 +149,9 @@ class LibRsDef
     static void generateSbeEncodeErrororEnum(final Writer writer) throws IOException
     {
         indent(writer, 0, "pub type SbeEncodeResult<T> = core::result::Result<T, SbeEncodeError>;\n\n");
+        indent(writer, 0, "#[non_exhaustive]\n");
         indent(writer, 0, "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]\n");
-        indent(writer, 0, "pub enum SbeEncodeError {\n");
-        indent(writer, 1, "ParentNotSet,\n");
-        indent(writer, 0, "}\n");
+        indent(writer, 0, "pub enum SbeEncodeError {}\n");
 
         indent(writer, 0, "impl core::fmt::Display for SbeEncodeError {\n");
         indent(writer, 1, "#[inline]\n");

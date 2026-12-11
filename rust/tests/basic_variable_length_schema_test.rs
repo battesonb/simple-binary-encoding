@@ -13,12 +13,13 @@ use sbe_tests::{
 fn should_limit_var_data_length() -> Result<(), Box<dyn std::error::Error>> {
     // encode...
     let mut buffer = vec![0u8; 1024];
-    let mut encoder = TestMessage1Encoder::default();
-    encoder = encoder.wrap(
+    let mut encoder = TestMessage1Encoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         message_header_codec::ENCODED_LENGTH,
     );
-    encoder = encoder.header(0).parent()?;
+    {
+        let _header = encoder.header(0);
+    }
 
     let password: String = (0..1024).map(|_| 'x' as char).collect();
     encoder.encrypted_new_password(password.as_bytes());

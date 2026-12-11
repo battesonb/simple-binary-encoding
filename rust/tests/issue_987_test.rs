@@ -8,12 +8,14 @@ use issue_987::{
 };
 
 fn create_encoder(buffer: &mut Vec<u8>, off: usize) -> SbeEncodeResult<Issue987Encoder<'_>> {
-    let encoder = Issue987Encoder::default().wrap(
+    let mut encoder = Issue987Encoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         off + message_header_codec::ENCODED_LENGTH,
     );
-    let mut header = encoder.header(off);
-    header.parent()
+    {
+        let _header = encoder.header(off);
+    }
+    Ok(encoder)
 }
 
 #[test]
@@ -25,10 +27,11 @@ fn encode_2_messages_and_then_decode() -> Result<(), Box<dyn std::error::Error>>
     // encode message 1
     let mut encoder = create_encoder(&mut buffer, off)?;
     encoder.old_field(10);
-    let mut other_encoder = encoder.new_field_encoder();
-    other_encoder.f1(11);
-    other_encoder.f2(12);
-    let encoder = other_encoder.parent()?;
+    {
+        let mut other_encoder = encoder.new_field_encoder();
+        other_encoder.f1(11);
+        other_encoder.f2(12);
+    }
 
     // Update offset
     off += message_header_codec::ENCODED_LENGTH + encoder.encoded_length();
@@ -36,9 +39,11 @@ fn encode_2_messages_and_then_decode() -> Result<(), Box<dyn std::error::Error>>
     // encode message 2
     let mut encoder = create_encoder(&mut buffer, off)?;
     encoder.old_field(20);
-    let mut other_encoder = encoder.new_field_encoder();
-    other_encoder.f1(21);
-    other_encoder.f2(22);
+    {
+        let mut other_encoder = encoder.new_field_encoder();
+        other_encoder.f1(21);
+        other_encoder.f2(22);
+    }
 
     // decoding ...
     off = 0;

@@ -1,12 +1,7 @@
 use baseline_bigendian::car_codec::{CarDecoder, CarEncoder, SBE_TEMPLATE_ID};
 use baseline_bigendian::{
-    boolean_type::BooleanType,
-    boost_type::BoostType,
-    car_codec::encoder::{AccelerationEncoder, FuelFiguresEncoder, PerformanceFiguresEncoder},
-    message_header_codec,
-    message_header_codec::MessageHeaderDecoder,
-    model::Model,
-    optional_extras::OptionalExtras,
+    boolean_type::BooleanType, boost_type::BoostType, message_header_codec,
+    message_header_codec::MessageHeaderDecoder, model::Model, optional_extras::OptionalExtras,
     Encoder, ReadBuf, SbeEncodeResult, WriteBuf,
 };
 
@@ -163,17 +158,15 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> TestResult {
 
 fn encode_car_from_scratch() -> SbeEncodeResult<(usize, Vec<u8>)> {
     let mut buffer = vec![0u8; 256];
-    let mut car = CarEncoder::default();
-    let mut fuel_figures = FuelFiguresEncoder::default();
-    let mut performance_figures = PerformanceFiguresEncoder::default();
-    let mut acceleration = AccelerationEncoder::default();
-    let mut extras = OptionalExtras::default();
-
-    car = car.wrap(
+    let mut car = CarEncoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         message_header_codec::ENCODED_LENGTH,
     );
-    car = car.header(0).parent()?;
+    let mut extras = OptionalExtras::default();
+
+    {
+        let _header = car.header(0);
+    }
 
     car.serial_number(1234)
         .model_year(2013)
@@ -187,69 +180,74 @@ fn encode_car_from_scratch() -> SbeEncodeResult<(usize, Vec<u8>)> {
     extras.set_sun_roof(false);
     car.extras(extras);
 
-    let mut engine = car.engine_encoder();
-    engine
-        .capacity(2000)
-        .num_cylinders(4)
-        .manufacturer_code(b"123")
-        .efficiency(35)
-        .booster_enabled(BooleanType::T);
+    {
+        let mut engine = car.engine_encoder();
+        engine
+            .capacity(2000)
+            .num_cylinders(4)
+            .manufacturer_code(b"123")
+            .efficiency(35)
+            .booster_enabled(BooleanType::T);
 
-    let mut booster = engine.booster_encoder();
-    booster.boost_type(BoostType::NITROUS).horse_power(200);
+        {
+            let mut booster = engine.booster_encoder();
+            booster.boost_type(BoostType::NITROUS).horse_power(200);
+        }
+    }
 
-    engine = booster.parent()?;
-    car = engine.parent()?;
-    fuel_figures = car.fuel_figures_encoder(3, fuel_figures);
-    assert_eq!(Some(0), fuel_figures.advance()?);
-    fuel_figures
-        .speed(30)
-        .mpg(35.9)
-        .usage_description("Urban Cycle");
+    {
+        let mut fuel_figures = car.fuel_figures_encoder(3);
+        assert_eq!(Some(0), fuel_figures.advance());
+        fuel_figures
+            .speed(30)
+            .mpg(35.9)
+            .usage_description("Urban Cycle");
 
-    assert_eq!(Some(1), fuel_figures.advance()?);
-    fuel_figures
-        .speed(55)
-        .mpg(49.0)
-        .usage_description("Combined Cycle");
+        assert_eq!(Some(1), fuel_figures.advance());
+        fuel_figures
+            .speed(55)
+            .mpg(49.0)
+            .usage_description("Combined Cycle");
 
-    assert_eq!(Some(2), fuel_figures.advance()?);
-    fuel_figures
-        .speed(75)
-        .mpg(40.0)
-        .usage_description("Highway Cycle");
+        assert_eq!(Some(2), fuel_figures.advance());
+        fuel_figures
+            .speed(75)
+            .mpg(40.0)
+            .usage_description("Highway Cycle");
+    }
 
-    car = fuel_figures.parent()?;
-    performance_figures = car.performance_figures_encoder(2, performance_figures);
-    assert_eq!(Some(0), performance_figures.advance()?);
-    performance_figures.octane_rating(95);
+    {
+        let mut performance_figures = car.performance_figures_encoder(2);
+        assert_eq!(Some(0), performance_figures.advance());
+        performance_figures.octane_rating(95);
 
-    acceleration = performance_figures.acceleration_encoder(3, acceleration);
-    assert_eq!(Some(0), acceleration.advance()?);
-    acceleration.mph(30).seconds(4.0);
+        {
+            let mut acceleration = performance_figures.acceleration_encoder(3);
+            assert_eq!(Some(0), acceleration.advance());
+            acceleration.mph(30).seconds(4.0);
 
-    assert_eq!(Some(1), acceleration.advance()?);
-    acceleration.mph(60).seconds(7.5);
+            assert_eq!(Some(1), acceleration.advance());
+            acceleration.mph(60).seconds(7.5);
 
-    assert_eq!(Some(2), acceleration.advance()?);
-    acceleration.mph(100).seconds(12.2);
+            assert_eq!(Some(2), acceleration.advance());
+            acceleration.mph(100).seconds(12.2);
+        }
 
-    performance_figures = acceleration.parent()?;
-    assert_eq!(Some(1), performance_figures.advance()?);
-    performance_figures.octane_rating(99);
+        assert_eq!(Some(1), performance_figures.advance());
+        performance_figures.octane_rating(99);
 
-    acceleration = performance_figures.acceleration_encoder(3, acceleration);
-    assert_eq!(Some(0), acceleration.advance()?);
-    acceleration.mph(30).seconds(3.8);
+        {
+            let mut acceleration = performance_figures.acceleration_encoder(3);
+            assert_eq!(Some(0), acceleration.advance());
+            acceleration.mph(30).seconds(3.8);
 
-    assert_eq!(Some(1), acceleration.advance()?);
-    acceleration.mph(60).seconds(7.1);
+            assert_eq!(Some(1), acceleration.advance());
+            acceleration.mph(60).seconds(7.1);
 
-    assert_eq!(Some(2), acceleration.advance()?);
-    acceleration.mph(100).seconds(11.8);
-
-    performance_figures = acceleration.parent()?;
-    car = performance_figures.parent()?;
+            assert_eq!(Some(2), acceleration.advance());
+            acceleration.mph(100).seconds(11.8);
+        }
+    }
 
     car.manufacturer("Honda")
         .model("Civic VTi")

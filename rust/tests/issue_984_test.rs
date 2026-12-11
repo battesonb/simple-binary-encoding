@@ -1,16 +1,14 @@
-use issue_984::{
-    message_header_codec::MessageHeaderDecoder,
-    simple_message_codec::{encoder::MyGroupEncoder, *},
-    *,
-};
+use issue_984::{message_header_codec::MessageHeaderDecoder, simple_message_codec::*, *};
 
 fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<SimpleMessageEncoder<'_>> {
-    let simple_msg = SimpleMessageEncoder::default().wrap(
+    let mut simple_msg = SimpleMessageEncoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         message_header_codec::ENCODED_LENGTH,
     );
-    let mut header = simple_msg.header(0);
-    header.parent()
+    {
+        let _header = simple_msg.header(0);
+    }
+    Ok(simple_msg)
 }
 
 #[test]
@@ -20,11 +18,13 @@ fn round_trip() -> Result<(), Box<dyn std::error::Error>> {
     let mut simple_msg_encoder = create_encoder(&mut buffer)?;
     simple_msg_encoder.id(1985);
 
-    let mut my_grp_encoder = simple_msg_encoder.my_group_encoder(1, MyGroupEncoder::default());
-    my_grp_encoder.advance()?;
-    my_grp_encoder.f1(&[1, 2, 3, 4]);
-    my_grp_encoder.f2(&[1, 2, 3, 4, 5]);
-    my_grp_encoder.f3(&[1, 2, 3, 4, 5, 6]);
+    {
+        let mut my_grp_encoder = simple_msg_encoder.my_group_encoder(1);
+        assert_eq!(Some(0), my_grp_encoder.advance());
+        my_grp_encoder.f1(&[1, 2, 3, 4]);
+        my_grp_encoder.f2(&[1, 2, 3, 4, 5]);
+        my_grp_encoder.f3(&[1, 2, 3, 4, 5, 6]);
+    }
 
     // decode...
     let buf = ReadBuf::new(buffer.as_slice());

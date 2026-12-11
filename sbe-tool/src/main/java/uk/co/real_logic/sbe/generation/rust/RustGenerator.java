@@ -392,9 +392,8 @@ public class RustGenerator implements CodeGenerator
         for (final String compositeFieldEncoder : targets.compositeFieldEncoders)
         {
             indent(out, level, "{\n");
-            indent(out, level + 1, "let mut composite_encoder = core::mem::take(self).%s();\n", compositeFieldEncoder);
+            indent(out, level + 1, "let mut composite_encoder = self.%s();\n", compositeFieldEncoder);
             indent(out, level + 1, "composite_encoder.nullify_optional_fields();\n");
-            indent(out, level + 1, "*self = composite_encoder.parent().expect(\"parent missing\");\n");
             indent(out, level, "}\n");
         }
     }
@@ -486,12 +485,12 @@ public class RustGenerator implements CodeGenerator
 
             assert 4 == groupHeaderTokenCount;
             indent(sb, level, "#[inline]\n");
-            indent(sb, level, "pub fn %s(self, count: %s, %1$s: %3$s<Self>) -> %3$s<Self> {\n",
+            indent(sb, level, "pub fn %s(&mut self, count: %s) -> %3$s<'_, Self> {\n",
                 formatFunctionName(groupName),
                 rustTypeName(numInGroupPrimitiveType),
                 groupName);
 
-            indent(sb, level + 1, "%s.wrap(self, count)\n", toLowerSnakeCase(groupName));
+            indent(sb, level + 1, "%s::wrap(self, count)\n", groupName);
             indent(sb, level, "}\n\n");
 
             final SubGroup subGroup = parentDef.addSubGroup(groupName, level, groupToken);
@@ -903,13 +902,12 @@ public class RustGenerator implements CodeGenerator
         indent(sb, level, "/// COMPOSITE ENCODER\n");
         appendFieldDocDescription(sb, level, fieldDescription);
         indent(sb, level, "#[inline]\n");
-        indent(sb, level, "pub fn %s(self) -> %2$s<Self> {\n",
+        indent(sb, level, "pub fn %s(&mut self) -> %2$s<'_, Self> {\n",
             encoderName,
             encoderTypeName);
 
-        // NB: must create variable 'offset' before moving 'self'
         indent(sb, level + 1, "let offset = self.%s;\n", getBufOffset(typeToken));
-        indent(sb, level + 1, "%s::default().wrap(self, offset)\n", encoderTypeName);
+        indent(sb, level + 1, "%s::wrap(self, offset)\n", encoderTypeName);
         indent(sb, level, "}\n\n");
     }
 
@@ -1821,15 +1819,10 @@ public class RustGenerator implements CodeGenerator
         final int level,
         final String name) throws IOException
     {
-        // impl Decoder...
-        indent(out, level, "impl<'a, P> Writer<'a> for %s<P> where P: Writer<'a> + Default {\n", name);
+        indent(out, level, "impl<'a, 'p, P> Writer<'a> for %s<'p, P> where P: Writer<'a> {\n", name);
         indent(out, level + 1, "#[inline]\n");
         indent(out, level + 1, "fn get_buf_mut(&mut self) -> &mut WriteBuf<'a> {\n");
-        indent(out, level + 2, "if let Some(parent) = self.parent.as_mut() {\n");
-        indent(out, level + 3, "parent.get_buf_mut()\n");
-        indent(out, level + 2, "} else {\n");
-        indent(out, level + 3, "panic!(\"parent was None\")\n");
-        indent(out, level + 2, "}\n");
+        indent(out, level + 2, "self.parent.get_buf_mut()\n");
         indent(out, level + 1, "}\n");
         indent(out, level, "}\n\n");
     }
@@ -1842,16 +1835,15 @@ public class RustGenerator implements CodeGenerator
     {
         appendImplWriterForComposite(out, level, name);
 
-        // impl Encoder...
-        indent(out, level, "impl<'a, P> Encoder<'a> for %s<P> where P: Encoder<'a> + Default {\n", name);
+        indent(out, level, "impl<'a, 'p, P> Encoder<'a> for %s<'p, P> where P: Encoder<'a> {\n", name);
         indent(out, level + 1, "#[inline]\n");
         indent(out, level + 1, "fn get_limit(&self) -> usize {\n");
-        indent(out, level + 2, "self.parent.as_ref().expect(\"parent missing\").get_limit()\n");
+        indent(out, level + 2, "self.parent.get_limit()\n");
         indent(out, level + 1, "}\n\n");
 
         indent(out, level + 1, "#[inline]\n");
         indent(out, level + 1, "fn set_limit(&mut self, limit: usize) {\n");
-        indent(out, level + 2, "self.parent.as_mut().expect(\"parent missing\").set_limit(limit);\n");
+        indent(out, level + 2, "self.parent.set_limit(limit);\n");
         indent(out, level + 1, "}\n");
 
         appendTraitNullifyOptionalFieldsMethod(out, 2, targets);
@@ -1917,27 +1909,17 @@ public class RustGenerator implements CodeGenerator
         indent(out, 1, "use super::*;\n\n");
 
         // define struct...
-        indent(out, 1, "#[derive(Debug, Default)]\n");
-        indent(out, 1, "pub struct %s<P> {\n", encoderName);
-        indent(out, 2, "parent: Option<P>,\n");
+        indent(out, 1, "#[derive(Debug)]\n");
+        indent(out, 1, "pub struct %s<'p, P> {\n", encoderName);
+        indent(out, 2, "parent: &'p mut P,\n");
         indent(out, 2, "offset: usize,\n");
         indent(out, 1, "}\n\n");
 
         appendImplWriterForComposite(out, 1, encoderName);
 
-        // impl<'a> start
-        indent(out, 1, "impl<'a, P> %s<P> where P: Writer<'a> + Default {\n", encoderName);
-        indent(out, 2, "pub fn wrap(mut self, parent: P, offset: usize) -> Self {\n");
-        indent(out, 3, "self.parent = Some(parent);\n");
-        indent(out, 3, "self.offset = offset;\n");
-        indent(out, 3, "self\n");
-        indent(out, 2, "}\n\n");
-
-        // parent fn...
-        indent(out, 2, "/// parent fns\n");
-        indent(out, 2, "#[inline]\n");
-        indent(out, 2, "pub fn parent(&mut self) -> SbeEncodeResult<P> {\n");
-        indent(out, 3, "self.parent.take().ok_or(SbeEncodeError::ParentNotSet)\n");
+        indent(out, 1, "impl<'a, 'p, P> %s<'p, P> where P: Writer<'a> {\n", encoderName);
+        indent(out, 2, "pub fn wrap(parent: &'p mut P, offset: usize) -> Self {\n");
+        indent(out, 3, "Self { parent, offset }\n");
         indent(out, 2, "}\n\n");
 
         final NullifyTargets nullifyTargets = new NullifyTargets();

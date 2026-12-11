@@ -3,10 +3,7 @@ use examples_uk_co_real_logic_sbe_benchmarks_fix as mqfix;
 use ext::{
     boolean_type::BooleanType as ExtBooleanType,
     boost_type::BoostType as ExtBoostType,
-    car_codec::{
-        encoder::FuelFiguresEncoder as ExtFuelFiguresEncoder, CarDecoder as ExtCarDecoder,
-        CarEncoder as ExtCarEncoder,
-    },
+    car_codec::{CarDecoder as ExtCarDecoder, CarEncoder as ExtCarEncoder},
     message_header_codec::{self as ext_header, MessageHeaderDecoder as ExtHeaderDecoder},
     model::Model as ExtModel,
     optional_extras::OptionalExtras as ExtOptionalExtras,
@@ -25,10 +22,7 @@ use i972::{
 use issue_895 as i895;
 use issue_972 as i972;
 use mqfix::{
-    mass_quote_codec::{
-        encoder::{QuoteEntriesEncoder, QuoteSetsEncoder},
-        MassQuoteDecoder, MassQuoteEncoder,
-    },
+    mass_quote_codec::{MassQuoteDecoder, MassQuoteEncoder},
     message_header_codec::{self as mqfix_header, MessageHeaderDecoder as MassQuoteHeaderDecoder},
     ReadBuf as MassQuoteReadBuf, WriteBuf as MassQuoteWriteBuf,
 };
@@ -47,10 +41,12 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 macro_rules! create_encoder_with_header_parent {
     ($buffer:expr, $encoder_ty:ty, $write_buf_ty:ty, $encoded_len:expr) => {{
-        let encoder = <$encoder_ty>::default()
+        let mut encoder = <$encoder_ty>::default()
             .wrap(<$write_buf_ty>::new($buffer.as_mut_slice()), $encoded_len);
-        let mut header = encoder.header(0);
-        header.parent()
+        {
+            let _header = encoder.header(0);
+        }
+        Ok(encoder)
     }};
 }
 
@@ -124,22 +120,21 @@ fn encode_extension_car_for_optional_field_test(
 ) -> ExtSbeEncodeResult<Vec<u8>> {
     use examples_extension::Encoder;
     let mut buffer = vec![0u8; 256];
-    let mut car = ExtCarEncoder::default();
-    let mut extras = ExtOptionalExtras::default();
-
-    car = car.wrap(
+    let mut car = ExtCarEncoder::default().wrap(
         ExtWriteBuf::new(buffer.as_mut_slice()),
         ext_header::ENCODED_LENGTH,
     );
-    car = car.header(0).parent()?;
+    let mut extras = ExtOptionalExtras::default();
+
+    {
+        let _header = car.header(0);
+    }
 
     if nullify {
         // When enabled, tests expect optional message fields to be encoded as "absent".
         car.cup_holder_count_opt(cup_holder_count)
             .nullify_optional_fields();
-    }
-    else
-    {
+    } else {
         car.cup_holder_count_opt(cup_holder_count);
     }
     car.serial_number(1234)
@@ -155,17 +150,19 @@ fn encode_extension_car_for_optional_field_test(
         .set_sun_roof(false);
     car.extras(extras);
 
-    let mut engine = car.engine_encoder();
-    engine
-        .capacity(2000)
-        .num_cylinders(4)
-        .manufacturer_code(b"123")
-        .efficiency(35)
-        .booster_enabled(ExtBooleanType::T);
-    let mut booster = engine.booster_encoder();
-    booster.boost_type(ExtBoostType::NITROUS).horse_power(200);
-    engine = booster.parent()?;
-    let _car = engine.parent()?;
+    {
+        let mut engine = car.engine_encoder();
+        engine
+            .capacity(2000)
+            .num_cylinders(4)
+            .manufacturer_code(b"123")
+            .efficiency(35)
+            .booster_enabled(ExtBooleanType::T);
+        {
+            let mut booster = engine.booster_encoder();
+            booster.boost_type(ExtBoostType::NITROUS).horse_power(200);
+        }
+    }
 
     Ok(buffer)
 }
@@ -215,15 +212,15 @@ fn extension_encoder_nullify_optional_fields_sets_cup_holder_count_to_none() -> 
 fn nullify_on_composite_and_group_without_optional_fields_has_no_effect() -> TestResult {
     use examples_extension::Encoder;
     let mut buffer = vec![0u8; 256];
-    let mut car = ExtCarEncoder::default();
-    let mut fuel_figures = ExtFuelFiguresEncoder::default();
-    let mut extras = ExtOptionalExtras::default();
-
-    car = car.wrap(
+    let mut car = ExtCarEncoder::default().wrap(
         ExtWriteBuf::new(buffer.as_mut_slice()),
         ext_header::ENCODED_LENGTH,
     );
-    car = car.header(0).parent()?;
+    let mut extras = ExtOptionalExtras::default();
+
+    {
+        let _header = car.header(0);
+    }
 
     car.serial_number(1234)
         .model_year(2013)
@@ -238,26 +235,29 @@ fn nullify_on_composite_and_group_without_optional_fields_has_no_effect() -> Tes
         .set_sun_roof(false);
     car.extras(extras);
 
-    let mut engine = car.engine_encoder();
-    engine
-        .capacity(2000)
-        .num_cylinders(4)
-        .manufacturer_code(b"123")
-        .efficiency(35)
-        .booster_enabled(ExtBooleanType::T);
-    // Engine has no optional primitive scalar fields, so nullify must be a no-op.
-    engine.nullify_optional_fields();
-    let mut booster = engine.booster_encoder();
-    booster.boost_type(ExtBoostType::NITROUS).horse_power(200);
-    engine = booster.parent()?;
-    car = engine.parent()?;
+    {
+        let mut engine = car.engine_encoder();
+        engine
+            .capacity(2000)
+            .num_cylinders(4)
+            .manufacturer_code(b"123")
+            .efficiency(35)
+            .booster_enabled(ExtBooleanType::T);
+        // Engine has no optional primitive scalar fields, so nullify must be a no-op.
+        engine.nullify_optional_fields();
+        {
+            let mut booster = engine.booster_encoder();
+            booster.boost_type(ExtBoostType::NITROUS).horse_power(200);
+        }
+    }
 
-    fuel_figures = car.fuel_figures_encoder(1, fuel_figures);
-    assert_eq!(Some(0), fuel_figures.advance()?);
-    fuel_figures.speed(77).mpg(12.5);
-    // FuelFigures group also has no optional primitive scalar fields; expect no change.
-    fuel_figures.nullify_optional_fields();
-    let _car = fuel_figures.parent()?;
+    {
+        let mut fuel_figures = car.fuel_figures_encoder(1);
+        assert_eq!(Some(0), fuel_figures.advance());
+        fuel_figures.speed(77).mpg(12.5);
+        // FuelFigures group also has no optional primitive scalar fields; expect no change.
+        fuel_figures.nullify_optional_fields();
+    }
 
     with_decoded_extension_car!(buffer.as_slice(), car, {
         let engine = car.engine_decoder();
@@ -322,11 +322,12 @@ fn composite_nullify_optional_fields_sets_fields_to_none() -> TestResult {
     let mut buffer = vec![0u8; 256];
     let mut encoder = create_issue_972_encoder(&mut buffer)?;
     encoder.old_field(777);
-    let mut new_composite_encoder = encoder.new_field_encoder();
-    new_composite_encoder.f1(2007).f2(2012);
-    // Composite-level nullify should clear composite optional primitive fields.
-    new_composite_encoder.nullify_optional_fields();
-    let _encoder = new_composite_encoder.parent()?;
+    {
+        let mut new_composite_encoder = encoder.new_field_encoder();
+        new_composite_encoder.f1(2007).f2(2012);
+        // Composite-level nullify should clear composite optional primitive fields.
+        new_composite_encoder.nullify_optional_fields();
+    }
 
     let decoder = decode_issue_972(buffer.as_slice())?;
     match decoder.new_field_decoder() {
@@ -359,25 +360,24 @@ fn message_nullify_without_optional_primitive_fields_has_no_effect() -> TestResu
 fn group_nullify_optional_fields_sets_optional_fields_to_none() -> TestResult {
     use examples_uk_co_real_logic_sbe_benchmarks_fix::Encoder;
     let mut buffer = vec![0u8; 1024];
-    let mass_quote = create_mass_quote_encoder(&mut buffer)?;
-    let mut quote_sets = QuoteSetsEncoder::default();
-    let mut quote_entries = QuoteEntriesEncoder::default();
+    let mut mass_quote = create_mass_quote_encoder(&mut buffer)?;
 
-    quote_sets = mass_quote.quote_sets_encoder(1, quote_sets);
-    assert_eq!(Some(0), quote_sets.advance()?);
-    quote_sets.tot_quote_entries(1);
+    {
+        let mut quote_sets = mass_quote.quote_sets_encoder(1);
+        assert_eq!(Some(0), quote_sets.advance());
+        quote_sets.tot_quote_entries(1);
 
-    quote_entries = quote_sets.quote_entries_encoder(1, quote_entries);
-    assert_eq!(Some(0), quote_entries.advance()?);
-    quote_entries
-        .security_id_opt(Some(111))
-        .bid_size_opt(Some(222))
-        .offer_size_opt(Some(333));
-    // Group-level nullify should clear all optional primitive scalar fields in the entry.
-    quote_entries.nullify_optional_fields();
-
-    quote_sets = quote_entries.parent()?;
-    let _mass_quote = quote_sets.parent()?;
+        {
+            let mut quote_entries = quote_sets.quote_entries_encoder(1);
+            assert_eq!(Some(0), quote_entries.advance());
+            quote_entries
+                .security_id_opt(Some(111))
+                .bid_size_opt(Some(222))
+                .offer_size_opt(Some(333));
+            // Group-level nullify should clear all optional primitive scalar fields in the entry.
+            quote_entries.nullify_optional_fields();
+        }
+    }
 
     let buf = MassQuoteReadBuf::new(buffer.as_slice());
     let header = MassQuoteHeaderDecoder::try_wrap(&buf, 0)?;
@@ -405,9 +405,10 @@ fn nullify_optional_fields_sets_optional_enum_field_to_null_value() -> TestResul
     control_encoder
         .optional_enum_opt(Some(OenEnumType::One))
         .required_enum_from_optional_type(OenOptionalEncodingEnumType::Alpha);
-    let mut control_composite = control_encoder.optional_composite_encoder();
-    control_composite.optional_counter_opt(Some(77));
-    let _control_encoder = control_composite.parent()?;
+    {
+        let mut control_composite = control_encoder.optional_composite_encoder();
+        control_composite.optional_counter_opt(Some(77));
+    }
 
     let control_decoder = decode_optional_enum_nullify(control_buffer.as_slice())?;
     assert_eq!(OenEnumType::One, control_decoder.optional_enum());
@@ -423,9 +424,10 @@ fn nullify_optional_fields_sets_optional_enum_field_to_null_value() -> TestResul
     none_encoder
         .optional_enum_opt(None)
         .required_enum_from_optional_type(OenOptionalEncodingEnumType::Beta);
-    let mut none_composite = none_encoder.optional_composite_encoder();
-    none_composite.optional_counter_opt(None);
-    let _none_encoder = none_composite.parent()?;
+    {
+        let mut none_composite = none_encoder.optional_composite_encoder();
+        none_composite.optional_counter_opt(None);
+    }
 
     let none_decoder = decode_optional_enum_nullify(none_buffer.as_slice())?;
     assert_eq!(OenEnumType::NullVal, none_decoder.optional_enum());
@@ -441,9 +443,10 @@ fn nullify_optional_fields_sets_optional_enum_field_to_null_value() -> TestResul
     nullified_encoder
         .optional_enum_opt(Some(OenEnumType::Two))
         .required_enum_from_optional_type(OenOptionalEncodingEnumType::Beta);
-    let mut nullified_composite = nullified_encoder.optional_composite_encoder();
-    nullified_composite.optional_counter_opt(Some(88));
-    nullified_encoder = nullified_composite.parent()?;
+    {
+        let mut nullified_composite = nullified_encoder.optional_composite_encoder();
+        nullified_composite.optional_counter_opt(Some(88));
+    }
     // This is the behavior under test: nullify should route through *_opt(None)
     // and recurse into composite fields, so `optional_enum` and composite optional
     // members become null while required fields remain unchanged.
