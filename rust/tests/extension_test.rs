@@ -1,7 +1,7 @@
 use examples_extension::{
     boolean_type::BooleanType, boost_type::BoostType, car_codec::*, message_header_codec,
     message_header_codec::MessageHeaderDecoder, model::Model, optional_extras::OptionalExtras,
-    Encoder, ReadBuf, SbeEncodeResult, WriteBuf,
+    Encoder, ReadBuf, WriteBuf,
 };
 use std::{fs::File, io::prelude::*};
 
@@ -20,7 +20,7 @@ fn run_car_extension_example() -> TestResult {
     match read_sbe_file_generated_from_java_example() {
         Ok(reference_example_bytes) => {
             decode_car_and_assert_expected_content(&reference_example_bytes)?;
-            let (limit, mut bytes_encoded_from_rust) = encode_car_from_scratch()?;
+            let (limit, mut bytes_encoded_from_rust) = encode_car_from_scratch();
             decode_car_and_assert_expected_content(bytes_encoded_from_rust.as_slice())?;
             bytes_encoded_from_rust.truncate(limit);
         }
@@ -159,7 +159,7 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> TestResult {
     Ok(())
 }
 
-fn encode_car_from_scratch() -> SbeEncodeResult<(usize, Vec<u8>)> {
+fn encode_car_from_scratch() -> (usize, Vec<u8>) {
     let mut buffer = vec![0u8; 256];
     let mut car = CarEncoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
@@ -257,5 +257,5 @@ fn encode_car_from_scratch() -> SbeEncodeResult<(usize, Vec<u8>)> {
         .activation_code(b"abcdef");
 
     let limit = car.get_limit();
-    Ok((limit, buffer))
+    (limit, buffer)
 }

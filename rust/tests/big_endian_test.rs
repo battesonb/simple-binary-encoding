@@ -2,7 +2,7 @@ use baseline_bigendian::car_codec::{CarDecoder, CarEncoder, SBE_TEMPLATE_ID};
 use baseline_bigendian::{
     boolean_type::BooleanType, boost_type::BoostType, message_header_codec,
     message_header_codec::MessageHeaderDecoder, model::Model, optional_extras::OptionalExtras,
-    Encoder, ReadBuf, SbeEncodeResult, WriteBuf,
+    Encoder, ReadBuf, WriteBuf,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -24,7 +24,7 @@ fn big_endian_baseline_example() -> TestResult {
     ];
 
     decode_car_and_assert_expected_content(&big_endian_bytes)?;
-    let (limit, mut bytes_encoded_from_rust) = encode_car_from_scratch()?;
+    let (limit, mut bytes_encoded_from_rust) = encode_car_from_scratch();
     decode_car_and_assert_expected_content(bytes_encoded_from_rust.as_slice())?;
     bytes_encoded_from_rust.truncate(limit);
     assert_eq!(big_endian_bytes, bytes_encoded_from_rust);
@@ -156,7 +156,7 @@ fn decode_car_and_assert_expected_content(buffer: &[u8]) -> TestResult {
     Ok(())
 }
 
-fn encode_car_from_scratch() -> SbeEncodeResult<(usize, Vec<u8>)> {
+fn encode_car_from_scratch() -> (usize, Vec<u8>) {
     let mut buffer = vec![0u8; 256];
     let mut car = CarEncoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
@@ -254,5 +254,5 @@ fn encode_car_from_scratch() -> SbeEncodeResult<(usize, Vec<u8>)> {
         .activation_code("abcdef");
 
     let limit = car.get_limit();
-    Ok((limit, buffer))
+    (limit, buffer)
 }

@@ -7,7 +7,7 @@ use issue_987::{
     *,
 };
 
-fn create_encoder(buffer: &mut Vec<u8>, off: usize) -> SbeEncodeResult<Issue987Encoder<'_>> {
+fn create_encoder(buffer: &mut Vec<u8>, off: usize) -> Issue987Encoder<'_> {
     let mut encoder = Issue987Encoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         off + message_header_codec::ENCODED_LENGTH,
@@ -15,7 +15,7 @@ fn create_encoder(buffer: &mut Vec<u8>, off: usize) -> SbeEncodeResult<Issue987E
     {
         let _header = encoder.header(off);
     }
-    Ok(encoder)
+    encoder
 }
 
 #[test]
@@ -25,7 +25,7 @@ fn encode_2_messages_and_then_decode() -> Result<(), Box<dyn std::error::Error>>
     let mut off = 0;
 
     // encode message 1
-    let mut encoder = create_encoder(&mut buffer, off)?;
+    let mut encoder = create_encoder(&mut buffer, off);
     encoder.old_field(10);
     {
         let mut other_encoder = encoder.new_field_encoder();
@@ -37,7 +37,7 @@ fn encode_2_messages_and_then_decode() -> Result<(), Box<dyn std::error::Error>>
     off += message_header_codec::ENCODED_LENGTH + encoder.encoded_length();
 
     // encode message 2
-    let mut encoder = create_encoder(&mut buffer, off)?;
+    let mut encoder = create_encoder(&mut buffer, off);
     encoder.old_field(20);
     {
         let mut other_encoder = encoder.new_field_encoder();

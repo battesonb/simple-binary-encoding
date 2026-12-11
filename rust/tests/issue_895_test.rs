@@ -1,12 +1,12 @@
 use issue_895::{issue_895_codec::*, message_header_codec::*, *};
 
-fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<Issue895Encoder<'_>> {
+fn create_encoder(buffer: &mut Vec<u8>) -> Issue895Encoder<'_> {
     let mut issue_895 =
         Issue895Encoder::default().wrap(WriteBuf::new(buffer.as_mut_slice()), ENCODED_LENGTH);
     {
         let _header = issue_895.header(0);
     }
-    Ok(issue_895)
+    issue_895
 }
 
 #[test]
@@ -17,7 +17,7 @@ fn issue_895_both_some() -> Result<(), Box<dyn std::error::Error>> {
 
     // encode...
     let mut buf = vec![0u8; 256];
-    let mut encoder = create_encoder(&mut buf)?;
+    let mut encoder = create_encoder(&mut buf);
     encoder.optional_float(2.07);
     encoder.optional_double(4.12);
 
@@ -40,7 +40,7 @@ fn issue_895_both_some() -> Result<(), Box<dyn std::error::Error>> {
 fn issue_895_float_none() -> Result<(), Box<dyn std::error::Error>> {
     // encode...
     let mut buf = vec![0u8; 256];
-    let mut encoder = create_encoder(&mut buf)?;
+    let mut encoder = create_encoder(&mut buf);
     encoder.optional_float(f32::NAN);
     encoder.optional_double(4.12);
 
@@ -59,7 +59,7 @@ fn issue_895_float_none() -> Result<(), Box<dyn std::error::Error>> {
 fn issue_895_double_none() -> Result<(), Box<dyn std::error::Error>> {
     // encode...
     let mut buffer = vec![0u8; 256];
-    let mut encoder = create_encoder(&mut buffer)?;
+    let mut encoder = create_encoder(&mut buffer);
     encoder.optional_float(2.07);
     encoder.optional_double(f64::NAN);
 

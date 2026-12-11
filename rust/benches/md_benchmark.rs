@@ -19,12 +19,12 @@ pub fn md_encode_benchmark(c: &mut Criterion) {
 
     c.bench_function("encode md", |b| {
         b.iter(|| {
-            let _length = encode_md(black_box(&mut state)).unwrap();
+            let _length = encode_md(black_box(&mut state));
         })
     });
 }
 
-fn encode_md(state: &mut State) -> SbeEncodeResult<usize> {
+fn encode_md(state: &mut State) -> usize {
     let buffer = state.buffer.as_mut_slice();
     let mut market_data = MarketDataIncrementalRefreshTradesEncoder::default()
         .wrap(WriteBuf::new(buffer), message_header_codec::ENCODED_LENGTH);
@@ -75,14 +75,14 @@ fn encode_md(state: &mut State) -> SbeEncodeResult<usize> {
         md_inc_grp.aggressor_side(Side::SELL);
     }
 
-    Ok(market_data.encoded_length())
+    market_data.encoded_length()
 }
 
 pub fn md_decode_benchmark(c: &mut Criterion) {
     let mut state = State {
         buffer: vec![0u8; 1024],
     };
-    let encoded_len = encode_md(&mut state).unwrap();
+    let encoded_len = encode_md(&mut state);
 
     c.bench_function("decode md", |b| {
         b.iter(|| {

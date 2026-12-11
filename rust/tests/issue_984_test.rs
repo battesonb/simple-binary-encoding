@@ -1,6 +1,6 @@
 use issue_984::{message_header_codec::MessageHeaderDecoder, simple_message_codec::*, *};
 
-fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<SimpleMessageEncoder<'_>> {
+fn create_encoder(buffer: &mut Vec<u8>) -> SimpleMessageEncoder<'_> {
     let mut simple_msg = SimpleMessageEncoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         message_header_codec::ENCODED_LENGTH,
@@ -8,14 +8,14 @@ fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<SimpleMessageEncoder<
     {
         let _header = simple_msg.header(0);
     }
-    Ok(simple_msg)
+    simple_msg
 }
 
 #[test]
 fn round_trip() -> Result<(), Box<dyn std::error::Error>> {
     // encode...
     let mut buffer = vec![0u8; 256];
-    let mut simple_msg_encoder = create_encoder(&mut buffer)?;
+    let mut simple_msg_encoder = create_encoder(&mut buffer);
     simple_msg_encoder.id(1985);
 
     {

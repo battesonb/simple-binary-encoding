@@ -22,12 +22,12 @@ pub fn car_encode_benchmark(c: &mut Criterion) {
 
     c.bench_function("encode car", |b| {
         b.iter(|| {
-            let _length = encode(black_box(&mut state)).unwrap();
+            let _length = encode(black_box(&mut state));
         })
     });
 }
 
-fn encode(state: &mut State) -> SbeEncodeResult<usize> {
+fn encode(state: &mut State) -> usize {
     let buffer = state.buffer.as_mut_slice();
     let mut car =
         CarEncoder::default().wrap(WriteBuf::new(buffer), message_header_codec::ENCODED_LENGTH);
@@ -112,14 +112,14 @@ fn encode(state: &mut State) -> SbeEncodeResult<usize> {
     car.manufacturer(MANUFACTURER);
     car.model(MODEL);
 
-    Ok(car.encoded_length())
+    car.encoded_length()
 }
 
 pub fn car_decode_benchmark(c: &mut Criterion) {
     let mut state = State {
         buffer: vec![0u8; 1024],
     };
-    let encoded_len = encode(&mut state).unwrap();
+    let encoded_len = encode(&mut state);
 
     c.bench_function("decode car", |b| {
         b.iter(|| {

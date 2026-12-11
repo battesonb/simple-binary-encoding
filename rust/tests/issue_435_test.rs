@@ -3,7 +3,7 @@ use issue_435::{
     set_ref::SetRef, *,
 };
 
-fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<Issue435Encoder<'_>> {
+fn create_encoder(buffer: &mut Vec<u8>) -> Issue435Encoder<'_> {
     let mut issue_435 = Issue435Encoder::default().wrap(
         WriteBuf::new(buffer.as_mut_slice()),
         message_header_codec::ENCODED_LENGTH,
@@ -12,7 +12,7 @@ fn create_encoder(buffer: &mut Vec<u8>) -> SbeEncodeResult<Issue435Encoder<'_>> 
         let mut header = issue_435.header(0);
         header.s(*SetRef::default().set_one(true));
     }
-    Ok(issue_435)
+    issue_435
 }
 
 #[test]
@@ -23,7 +23,7 @@ fn issue_435_ref_test() -> Result<(), Box<dyn std::error::Error>> {
 
     // encode...
     let mut buffer = vec![0u8; 256];
-    let mut encoder = create_encoder(&mut buffer)?;
+    let mut encoder = create_encoder(&mut buffer);
     encoder.example_encoder().e(EnumRef::Two);
 
     // decode...
